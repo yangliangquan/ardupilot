@@ -26,8 +26,12 @@ define AP_BOOTLOADER_FLASHING_ENABLED 0
 FLASH_SIZE_KB 960
 FLASH_RESERVE_START_KB 0
 
+<<<<<<< HEAD
 # External flash (QSPI2 mapped window @0x70000000) carries the app image.
 EXT_FLASH_SIZE_MB 4
+=======
+MCU_CLOCKRATE_MHZ 480
+>>>>>>> ff4e16ab97 (hwdef: add MCU clock rate definition and update PLL configuration for CH32H417)
 
 # Flash backend: hwdef/common/flash_ch32.c wraps the ChibiOS EFL lld
 # (modules/ChibiOS/os/hal/ports/WCH/CH32H417) for the internal CodeFlash.
