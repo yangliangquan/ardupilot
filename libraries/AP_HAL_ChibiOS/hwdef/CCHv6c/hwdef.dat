@@ -27,6 +27,7 @@ define AP_BOOTLOADER_FLASHING_ENABLED 0
 FLASH_SIZE_KB 960
 FLASH_RESERVE_START_KB 0
 
+MCU_CLOCKRATE_MHZ 480
 
 # Real flash support: the app image lives in (and is updated in) the
 # internal CodeFlash, so hwdef/common/flash_ch32.c wraps the ChibiOS EFL
