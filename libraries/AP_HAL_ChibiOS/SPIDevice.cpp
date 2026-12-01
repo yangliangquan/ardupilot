@@ -298,7 +298,7 @@ bool SPIDevice::clock_pulse(uint32_t n)
 
 uint32_t SPIDevice::derive_freq_flag_bus(uint8_t busid, uint32_t _frequency)
 {
-#if defined(__CH32H417_H)
+#if defined(CH32H417)
     /*
      * The WCH SPI v2 config takes the requested clock in Hz and divides it
      * inside the LLD (clock_freq), so no BR bit fields are needed here.
@@ -325,7 +325,7 @@ uint32_t SPIDevice::derive_freq_flag_bus(uint8_t busid, uint32_t _frequency)
 #else
     return i * SPI_CR1_BR_0;
 #endif
-#endif // __CH32H417_H
+#endif // CH32H417
 }
 
 uint32_t SPIDevice::derive_freq_flag(uint32_t _frequency)
@@ -442,7 +442,7 @@ void SPIBus::start_peripheral(void)
 /* restore the SPI clock without using RTOS or DMA services */
 void SPIBus::crashdump_prepare_peripheral(void)
 {
-#if defined(__CH32H417_H)
+#if defined(CH32H417)
     /*
      * Only the crash-dump-over-SD writer calls this, and CrashDump_SD.cpp is
      * compiled for STM32H7/L4PLUS only.  The WCH SPI LLD enables the
@@ -481,7 +481,7 @@ void SPIBus::crashdump_prepare_peripheral(void)
         rccEnableSPI6(true);
     }
 #endif
-#endif // __CH32H417_H
+#endif // CH32H417
 }
 
 /* restore SCK after the crash dump path has configured the SPI peripheral */
@@ -518,7 +518,7 @@ bool SPIDevice::acquire_bus(bool set, bool skip_cs)
         spiAcquireBus(spi_devices[device_desc.bus].driver);              /* Acquire ownership of the bus.    */
         bus.spicfg.ssport = PAL_PORT(device_desc.pal_line);
         bus.spicfg.sspad = PAL_PAD(device_desc.pal_line);
-#if defined(__CH32H417_H)
+#if defined(CH32H417)
         /*
          * The CH32 port uses the SPI v2 driver class: the completion
          * callback is data_cb (plus error_cb) and the LLD takes the frame
@@ -548,7 +548,7 @@ bool SPIDevice::acquire_bus(bool set, bool skip_cs)
         bus.spicfg.cr1 = (uint16_t)(freq_flag | device_desc.mode);
         bus.spicfg.cr2 = 0;
 #endif
-#endif // __CH32H417_H
+#endif // CH32H417
         bus.spi_mode = device_desc.mode;
         bus.stop_peripheral();
         bus.start_peripheral();

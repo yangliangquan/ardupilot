@@ -248,7 +248,7 @@ I2CDeviceManager::I2CDeviceManager(void)
             businfo[i].i2ccfg.timingr = HAL_I2C_G4_400_TIMINGR;
             businfo[i].busclock = 400000;
         }
-#elif defined(__CH32H417_H)
+#elif defined(CH32H417)
         /*
          * The WCH I2Cv1 LLD takes its bus clock from the compile-time
          * CH32H417_I2C1_CLOCK_SPEED (100 kHz default) and its I2CConfig
@@ -287,7 +287,7 @@ I2CDevice::I2CDevice(uint8_t busnum, uint8_t address, uint32_t bus_clock, bool u
             bus.i2ccfg.timingr = HAL_I2C_F7_100_TIMINGR;
             bus.busclock = 100000;
         }
-#elif defined(__CH32H417_H)
+#elif defined(CH32H417)
         /*
          * No clock/duty fields in the WCH I2Cv1 config (see the bus
          * initialisation above); keep ArduPilot's bookkeeping so the
@@ -342,7 +342,7 @@ bool I2CDevice::transfer(const uint8_t *send, uint32_t send_len,
     } else {
         bus.i2ccfg.cr1 &= ~I2C_CR1_SMBHEN;
     }
-#elif defined(__CH32H417_H)
+#elif defined(CH32H417)
     /*
      * The WCH I2Cv1 LLD has no op_mode field and always drives plain
      * 7-bit I2C, so an SMBUS request degrades to normal I2C here.  Revisit

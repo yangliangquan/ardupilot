@@ -682,7 +682,7 @@ void CANIface::initOnce(bool enable_irq)
             RCC->APB1ENR1 |=  RCC_APB1ENR1_CAN1EN;
             RCC->APB1RSTR1 |=  RCC_APB1RSTR1_CAN1RST;
             RCC->APB1RSTR1 &= ~RCC_APB1RSTR1_CAN1RST;
-#elif defined(__CH32H417_H)
+#elif defined(CH32H417)
             /*
              * CH32: the WCH CANv1 LLD enables the peripheral clock in
              * can_lld_start(); only the reset pulse is issued here.  The
@@ -703,7 +703,7 @@ void CANIface::initOnce(bool enable_irq)
             RCC->APB1RSTR1 |=  RCC_APB1RSTR1_CAN2RST;
             RCC->APB1RSTR1 &= ~RCC_APB1RSTR1_CAN2RST;
             break;
-#elif defined(__CH32H417_H)
+#elif defined(CH32H417)
         case 1:
             RCC->HB1PRSTR |=  RCC_HB1Periph_CAN2;
             RCC->HB1PRSTR &= ~RCC_HB1Periph_CAN2;
@@ -715,9 +715,9 @@ void CANIface::initOnce(bool enable_irq)
             RCC->APB1RSTR &= ~RCC_APB1RSTR_CAN2RST;
             break;
 #endif
-#if defined(RCC_APB1ENR_CAN3EN) || defined(__CH32H417_H)
+#if defined(RCC_APB1ENR_CAN3EN) || defined(CH32H417)
         case 2:
-#if defined(__CH32H417_H)
+#if defined(CH32H417)
             RCC->HB1PRSTR |=  RCC_HB1Periph_CAN3;
             RCC->HB1PRSTR &= ~RCC_HB1Periph_CAN3;
 #else
@@ -735,7 +735,7 @@ void CANIface::initOnce(bool enable_irq)
      */
     if (!irq_init_ && enable_irq) {
         CriticalSectionLocker lock;
-#if defined(__CH32H417_H)
+#if defined(CH32H417)
         /*
          * The WCH CANv1 LLD enables the TX/RX0/RX1 vectors and programs
          * their priorities from CH32H417_CAN_CANn_IRQ_PRIORITY inside
@@ -766,7 +766,7 @@ void CANIface::initOnce(bool enable_irq)
 #endif
             break;
         }
-#endif // __CH32H417_H
+#endif // CH32H417
         irq_init_ = true;
     }
 }

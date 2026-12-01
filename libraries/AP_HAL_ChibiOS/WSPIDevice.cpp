@@ -46,7 +46,7 @@ static const struct WSPIDriverInfo {
  * QUADSPI_TypeDef.  So there is no mode bit for us to set: the hwdef MODE3
  * token folds to 0 (single/quad NOR flash work with either clock phase).
  */
-#if defined(__CH32H417_H)
+#if defined(CH32H417)
 #define CH32_WSPI 1
 #define WSPIDEV_MODE1 0
 #define WSPIDEV_MODE3 0
@@ -73,7 +73,7 @@ WSPIDesc WSPIDeviceManager::device_table[] = { HAL_WSPI_DEVICE_LIST };
  * QSPIDEV line, so the whole block has to be skipped on CH32 - otherwise the
  * inner #if is evaluated with an undefined STM32_QSPICLK.
  */
-#if !defined(__CH32H417_H)
+#if !defined(CH32H417)
 
 #if defined(STM32_WSPI_USE_QUADSPI1) && STM32_WSPI_USE_QUADSPI1
 #if (STM32_QSPICLK < HAL_QSPI1_CLK)
@@ -111,7 +111,7 @@ WSPIDesc WSPIDeviceManager::device_table[] = { HAL_WSPI_DEVICE_LIST };
 #endif
 #endif
 
-#endif // !__CH32H417_H
+#endif // !CH32H417
 
 bool WSPIDevice::is_busy()
 {
