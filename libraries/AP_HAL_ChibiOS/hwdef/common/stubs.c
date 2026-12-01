@@ -81,7 +81,7 @@
 #include "hal.h"
 #endif
 
-#if defined(__CH32H417_H)
+#if defined(CH32H417)
 /*
   ArduPilot links with -Wl,--wrap,setjmp (Tools/ardupilotwaf/chibios.py) so
   that an accidental direct setjmp() in flight code turns into a link error.
@@ -101,7 +101,7 @@ int __wrap_setjmp(jmp_buf env)
 {
     return __real_setjmp(env);
 }
-#endif // __CH32H417_H
+#endif // CH32H417
 
 uint8_t _before_main = 1;
 

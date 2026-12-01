@@ -59,7 +59,7 @@ bool sdcard_init_raw(uint8_t sd_slowdown, uint8_t tries)
     auto &sdcd = SDCD1;
 #endif
 
-#if defined(__CH32H417_H)
+#if defined(CH32H417)
     /*
      * The CH32 SDIOv1/SDMMC LLD has no bouncebuffer member: unaligned
      * transfers are staged internally through the 16-byte aligned
@@ -95,7 +95,7 @@ bool sdcard_init_raw(uint8_t sd_slowdown, uint8_t tries)
             return false;
         }
     }
-#endif // __CH32H417_H
+#endif // CH32H417
 
     if (sdcard_running) {
         sdcard_stop();

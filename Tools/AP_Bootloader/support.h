@@ -8,7 +8,7 @@
   bootloader reads a whole command payload in a single channel operation.
   All other targets keep the original byte-at-a-time loop.
 */
-#if defined(__CH32H417_H) || defined(CH32H417)
+#if defined(CH32H417)
 #define AP_BOOTLOADER_BULK_RX 1
 #else
 #define AP_BOOTLOADER_BULK_RX 0
