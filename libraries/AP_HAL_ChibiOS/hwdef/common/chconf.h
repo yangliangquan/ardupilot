@@ -118,10 +118,12 @@ extern "C" {
  * @note    Allowed values are 16 or 32 bits.
  */
 #if defined(CH32H417)
-/* adapt-417's freerunning ST is driven by a 16-bit TIM2..TIM5 counter,
-   so OSAL_ST_RESOLUTION must be 16.  Keep 32-bit intervals/time types so
-   ArduPilot's long timeouts and sysinterval_t keep their usual range. */
-#define CH_CFG_ST_RESOLUTION                16
+/* adapt-417's freerunning ST is driven by a general purpose timer
+   (CH32H417_ST_USE_TIMER, see ch32h417_mcuconf.h).  We select 32-bit
+   TIM9..TIM12, so OSAL_ST_RESOLUTION must be 32 (the port errors out on
+   mismatch).  32-bit intervals/time types keep ArduPilot's long timeouts
+   and sysinterval_t at their usual range. */
+#define CH_CFG_ST_RESOLUTION                32
 #define CH_CFG_INTERVALS_SIZE               32
 #endif
 

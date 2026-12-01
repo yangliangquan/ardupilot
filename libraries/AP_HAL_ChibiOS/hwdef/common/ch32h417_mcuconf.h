@@ -28,10 +28,12 @@
 #define CH32H417_MCUCONF
 #endif
 
-/* System timer: the adapt-417 hal_st_lld only supports TIM2..TIM5.
-   TIM2 is free on this board (PWM uses TIM1/3/4/5). */
+/* System timer: the adapt-417 hal_st_lld supports TIM2..TIM5 (16-bit) and
+   TIM9..TIM12 (32-bit).  TIM2..5 have a narrow wrap window under tickless,
+   so use 32-bit TIM9 (free on this board: PWM uses TIM1/3/4/5).
+   Requires CH_CFG_ST_RESOLUTION 32 in chconf.h. */
 #ifndef CH32H417_ST_USE_TIMER
-#define CH32H417_ST_USE_TIMER              2
+#define CH32H417_ST_USE_TIMER              9
 #endif
 
 /* ---- serial / UART units ---- */
@@ -126,4 +128,7 @@
    #define CH32H417_HPRE_DIV        1U
    #define CH32H417_FPRE_DIV        4U
    #define CH32H417_VDDK_BOOST      TRUE
+#else
+#define CH32H417_PLL_MUL         12
+#define CH32H417_FPRE_DIV        2
 #endif
