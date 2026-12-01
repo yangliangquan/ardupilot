@@ -27,7 +27,7 @@ define AP_BOOTLOADER_FLASHING_ENABLED 0
 FLASH_SIZE_KB 960
 FLASH_RESERVE_START_KB 0
 
-MCU_CLOCKRATE_MHZ 480
+MCU_CLOCKRATE_MHZ 300
 
 # Real flash support: the app image lives in (and is updated in) the
 # internal CodeFlash, so hwdef/common/flash_ch32.c wraps the ChibiOS EFL
@@ -225,8 +225,8 @@ PB12 VDD_BRICK2_nVALID INPUT PULLUP
 PE10 HW_VER_REV_DRIVE OUTPUT LOW
 
 # SPI devices
-SPIDEV bmi055_g SPI1 DEVID1  BMI055_G_CS  MODE3 10*MHZ 10*MHZ
-SPIDEV bmi055_a SPI1 DEVID2  BMI055_A_CS  MODE3 10*MHZ 10*MHZ
+# SPIDEV bmi055_g SPI1 DEVID1  BMI055_G_CS  MODE3 10*MHZ 10*MHZ
+# SPIDEV bmi055_a SPI1 DEVID2  BMI055_A_CS  MODE3 10*MHZ 10*MHZ
 SPIDEV icm42688 SPI1 DEVID3  ICM42688_CS  MODE3  2*MHZ  8*MHZ
 SPIDEV ramtron  SPI4 DEVID1  FRAM_CS      MODE3  8*MHZ  8*MHZ
 
@@ -279,35 +279,35 @@ define SCHED_LOOP_RATE 200
 # deleting the line (and re-checking the size check at link time).
 include ../include/minimize_features.inc
 
-define AP_RANGEFINDER_ENABLED 0      // 测距雷达/激光，不用雷达必关
-define AP_FENCE_ENABLED 0            // 电子围栏，室内台架测试优先关；室外飞行如果不用围栏也可以关
-define AC_PRECLAND_ENABLED 0         // 精准降落，不用精准降落直接砍
-define AP_FOLLOW_ENABLED 0
-define HAL_RALLY_ENABLED 0           // 航点返航点（备用集结点），只用HOME点可以关
-define HAL_PARACHUTE_ENABLED 0       // 降落伞驱动，无降落伞必关
-define HAL_SPEKTRUM_TELEM_ENABLED 0  // Spektrum遥测，不用Spektrum遥测
-define HAL_SUPPORT_RCOUT_SERIAL 0    // RCout串口协议，你一般DroneCAN输出，不用
-define MODE_SYSTEMID_ENABLED 0       // SystemID系统辨识
-define MODE_AUTOROTATE_ENABLED 0     // 直升机自转，Copter固定翼无关，直接关
+# define AP_RANGEFINDER_ENABLED 0      // 测距雷达/激光，不用雷达必关
+# define AP_FENCE_ENABLED 0            // 电子围栏，室内台架测试优先关；室外飞行如果不用围栏也可以关
+# define AC_PRECLAND_ENABLED 0         // 精准降落，不用精准降落直接砍
+# define AP_FOLLOW_ENABLED 0
+# define HAL_RALLY_ENABLED 0           // 航点返航点（备用集结点），只用HOME点可以关
+# define HAL_PARACHUTE_ENABLED 0       // 降落伞驱动，无降落伞必关
+# define HAL_SPEKTRUM_TELEM_ENABLED 0  // Spektrum遥测，不用Spektrum遥测
+# define HAL_SUPPORT_RCOUT_SERIAL 0    // RCout串口协议，你一般DroneCAN输出，不用
+# define MODE_SYSTEMID_ENABLED 0       // SystemID系统辨识
+# define MODE_AUTOROTATE_ENABLED 0     // 直升机自转，Copter固定翼无关，直接关
 # define MODE_TURTLE_ENABLED 0         // 翻机模式，不用可以关
-define MODE_ZIGZAG_ENABLED 0         // 锯齿航线模式
-define MODE_THROW_ENABLED 0          // 抛飞模式
-define MODE_SMARTRTL_ENABLED 0
-define AP_GPS_ERB_ENABLED 0
-define AP_GPS_GSOF_ENABLED 0
-define AP_GPS_NOVA_ENABLED 0
-define AP_GPS_SBF_ENABLED 0
-define AP_GPS_SBP_ENABLED 0
-define AP_GPS_SBP2_ENABLED 0
-define AP_GPS_SIRF_ENABLED 0
-define AP_GPS_MAV_ENABLED 0
-define AP_GPS_BLENDED_ENABLED 0      // GPS协议：只保留你实际在用的GPS（比如Ublox），其余全部关掉，收益不小
-define HAL_MOUNT_ENABLED 0           // 云台/吊舱驱动，无云台必关
-define OSD_ENABLED 0                 // 图传OSD字符叠加，不用就关
-define HAL_CRSF_TELEM_ENABLED 0      // CRSF遥测，不用黑羊遥测
-define AP_FRSKY_TELEM_ENABLED 0      // FrSky遥测
-define HAL_MSP_ENABLED 0              // MSP协议（BF/INAV协议互通），不用；OSD已关，MSP DisplayPort会引用被裁掉的AP_OSD成员
-define AP_OPTICALFLOW_ENABLED 0      // 光流传感器，无光流必关
-define AP_CAMERA_ENABLED 0           // 相机快门、拍照录像控制
-define AP_TERRAIN_AVAILABLE 0        // 地形跟随（地形数据库），不用地形跟随就关
-define AUTOTUNE_ENABLED 0            // 自动调参，你手动调PID，这个体积大户非常推荐关掉！体积削减很明显
+# define MODE_ZIGZAG_ENABLED 0         // 锯齿航线模式
+# define MODE_THROW_ENABLED 0          // 抛飞模式
+# define MODE_SMARTRTL_ENABLED 0
+# define AP_GPS_ERB_ENABLED 0
+# define AP_GPS_GSOF_ENABLED 0
+# define AP_GPS_NOVA_ENABLED 0
+# define AP_GPS_SBF_ENABLED 0
+# define AP_GPS_SBP_ENABLED 0
+# define AP_GPS_SBP2_ENABLED 0
+# define AP_GPS_SIRF_ENABLED 0
+# define AP_GPS_MAV_ENABLED 0
+# define AP_GPS_BLENDED_ENABLED 0      // GPS协议：只保留你实际在用的GPS（比如Ublox），其余全部关掉，收益不小
+# define HAL_MOUNT_ENABLED 0           // 云台/吊舱驱动，无云台必关
+# define OSD_ENABLED 0                 // 图传OSD字符叠加，不用就关
+# define HAL_CRSF_TELEM_ENABLED 0      // CRSF遥测，不用黑羊遥测
+# define AP_FRSKY_TELEM_ENABLED 0      // FrSky遥测
+# define HAL_MSP_ENABLED 0              // MSP协议（BF/INAV协议互通），不用；OSD已关，MSP DisplayPort会引用被裁掉的AP_OSD成员
+# define AP_OPTICALFLOW_ENABLED 0      // 光流传感器，无光流必关
+# define AP_CAMERA_ENABLED 0           // 相机快门、拍照录像控制
+# define AP_TERRAIN_AVAILABLE 0        // 地形跟随（地形数据库），不用地形跟随就关
+# define AUTOTUNE_ENABLED 0            // 自动调参，你手动调PID，这个体积大户非常推荐关掉！体积削减很明显
