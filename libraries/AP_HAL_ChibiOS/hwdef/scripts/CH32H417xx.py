@@ -70,7 +70,7 @@ mcu = {
     # Internal CodeFlash XIP window.  V3F owns 0x00000000..0x0000FFFF,
     # the V5F bootloader starts at 0x00010000 (zero wait states).
     'FLASH_BASE' : 0x00001000,
-    'FLASH_SIZE_KB' : 960,
+    'FLASH_SIZE_KB' : 2048,
     # External NOR flash on QSPI2, memory mapped (XIP) at 0x70000000.
     # Only used when the board's hwdef.dat sets EXT_FLASH_SIZE_MB;
     # write_ch32_ldscript() then links the flight image against this
