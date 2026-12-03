@@ -93,11 +93,6 @@ PB14 QUADSPI2_SIOX3 QUADSPI2 SPEED_HIGH
 # the app-image NOR flash on QSPI2 (32Mbit => 4MB, size as power of 2 = 22)
 QSPIDEV w25q QUADSPI2 MODE3 100*MHZ 22 0
 
-# app image lives in the QSPI NOR: this is the trigger for the script to
-# generate BOOT_FROM_EXT_FLASH and the external APP_START_ADDRESS
-EXT_FLASH_SIZE_MB 4
-EXT_FLASH_RESERVE_START_KB 0
-EXT_FLASH_RESERVE_END_KB 0
 
 # LEDs
 PD10 LED_ACTIVITY OUTPUT OPENDRAIN GPIO(90) HIGH # red
