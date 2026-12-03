@@ -46,7 +46,7 @@ define CH32H417_EFL_SIZE 0x200000
 
 # FIXME(CH32): CMSIS-DSP is Cortex specific; disable FFT until the
 # RISC-V port of the DJ library is available
-define HAL_GYROFFT_ENABLED 0
+# define HAL_GYROFFT_ENABLED 0
 
 # EKF/EKF3 in single precision, same choice as SPRacingH7: the V5F is a
 # RV32 core with no FPU for doubles, double-precision EKF maths is

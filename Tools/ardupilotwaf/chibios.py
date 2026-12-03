@@ -813,7 +813,7 @@ def build(bld):
     DSP_LIBS = {
         'cortex-m4' : 'libarm_cortexM4lf_math.a',
         'cortex-m7' : 'libarm_cortexM7lfdp_math.a',
-        'QingKe-V5F' : 'libnmsis_dsp_rv32imafc.a',
+        'QingKe-V5F' : 'libnmsis_dsp_rv32imafc_zba_zbb_zbc_zbs_xw.a',
     }
     if bld.env.CORTEX in DSP_LIBS:
         libname = DSP_LIBS[bld.env.CORTEX]
