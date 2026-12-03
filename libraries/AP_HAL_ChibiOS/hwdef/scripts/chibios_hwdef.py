@@ -1596,14 +1596,13 @@ INCLUDE common.ld
         self.env_vars['FLASH_RESERVE_START_KB'] = str(self.get_config(
             'FLASH_RESERVE_START_KB', default=0, type=int))
         self.env_vars['HAS_EXTERNAL_FLASH_SECTIONS'] = 0 if self.is_bootloader_fw() else 1 if ext_flash_len_kb != 0 else 0
-        self.env_vars['FLASH_TOTAL'] = ext_flash_len_kb * 1024
-
         self.progress("Generating ldscript.ld (CH32H417 RISC-V)")
         with open(fname, 'w') as f:
             if self.is_bootloader_fw():
                 # common_ch32_boot.ld links .text with VMA in ITCM; the
                 # always-compiled crt0 copy loop relocates it (guarded by
                 # __text_lma != __text_base__, so flight XIP images skip).
+                flash_total_kb = boot_flash_len_kb
                 f.write('''/* generated ldscript.ld - CH32H417 internal-flash bootloader */
 MEMORY
 {
@@ -1637,6 +1636,7 @@ INCLUDE common.ld
                                    "budget covers the whole CodeFlash")
                     app_len_kb = (codeflash_end - app_base) // 1024
                     window = "internal CodeFlash XIP"
+                flash_total_kb = app_len_kb
                 f.write('''/* generated ldscript.ld - CH32H417 %s */
 MEMORY
 {
@@ -1650,6 +1650,14 @@ MEMORY
 INCLUDE common.ld
 ''' % (window, app_base, app_len_kb,
        itcm_base, itcm_len, sram_base, sram_len, dtcm_base, dtcm_len))
+
+        # FLASH_TOTAL feeds the APJ header (flash_total/image_maxsize/
+        # flash_free in Tools/ardupilotwaf/chibios.py).  Report the window
+        # the image is linked into: the app window (external QSPI or the
+        # internal CodeFlash above the bootloader budget) for flight
+        # builds, the bootloader budget for bootloader builds.  Using the
+        # external-flash size alone left the internal layout reporting 0.
+        self.env_vars['FLASH_TOTAL'] = flash_total_kb * 1024
 
     def copy_common_linkerscript(self, outpath):
         dirpath = os.path.dirname(os.path.realpath(__file__))
