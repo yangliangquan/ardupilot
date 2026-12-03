@@ -118,17 +118,19 @@
 #define CH32H417_DAC_USE_DAC1                  FALSE
 #define CH32H417_CRY_USE_ECDC                  FALSE
 
+/* ---- clock tree ---- */
+/* Mirrors the sequence programmed inline by board_ch32.c::__early_init()
+   (ch32_clock_init_300m): HSE 25MHz -> main PLL /1 x12 -> SYSCLK 300MHz,
+   HPRE /1 (V5F core 300MHz), FPRE /2 (HCLK/V3F 150MHz).  The defaults
+   CH32H417_USE_HSE=TRUE, CH32H417_PLL_SRC_DIV=1, CH32H417_HPRE_DIV=1 and
+   CH32H417_SYSPLL_SOURCE=CH32H417_SYSPLL_PLL already match the target,
+   only the multiplier and FPRE differ from the hal_lld.h defaults.
+   Keeping these in sync matters: CH32H417_HCLK/TIMCLK1 feed the ST
+   timebase at compile time and hal_lld_init() asserts against them. */
+#define CH32H417_PLL_MUL                     12U
+#define CH32H417_FPRE_DIV                    2U
+
 #if HAL_XIP_ENABLED
 #define CH32_QSPI2_NO_RESET TRUE
 #define CH32H417_NO_INIT TRUE
-#endif
-
-#if (HAL_EXPECTED_SYSCLOCK == 480000000)
-   #define CH32H417_SYSPLL_SOURCE   CH32H417_SYSPLL_USBHS
-   #define CH32H417_HPRE_DIV        1U
-   #define CH32H417_FPRE_DIV        4U
-   #define CH32H417_VDDK_BOOST      TRUE
-#else
-#define CH32H417_PLL_MUL         12
-#define CH32H417_FPRE_DIV        2
 #endif

@@ -31,25 +31,17 @@
 #if defined(CH32H417)
 
 /*
- * Whether the clock tree may be re-programmed from __early_init().
+ * Clock tree policy for __early_init().
  *
- * The flight image executes in place from the QSPI2 XIP window, so its
- * clock tree must be left exactly as the V3F stub / bootloader configured
- * it (HAL_XIP_ENABLED is TRUE for that image).  The bootloader itself runs
- * from internal CodeFlash, where ch32h417_clock_init() is both safe and
- * necessary: it builds HSE->PLL->SYSCLK/HCLK before hal_lld_init() checks
- * the frequencies.  HAL_FORCE_CLOCK_INIT is the escape hatch for an XIP
- * image whose V3F stub does not set up the tree.
- *
- * Note hwdef-bl.dat does not emit HAL_XIP_ENABLED at all, hence the
- * defined() first (short-circuited) term - a bare #if !HAL_XIP_ENABLED
- * would trip -Werror=undef in the bootloader build.
+ * The flight image executes in place from the QSPI2 XIP window, but the
+ * tree set up by the V3F stub / bootloader (400M SYSCLK / 100M HCLK) is
+ * not the target configuration: __early_init() rebuilds it unconditionally
+ * to SYSCLK 300MHz / HCLK 150MHz through ch32_clock_init_300m(), which
+ * follows the vendor sequence (back to HSI first, then reprogram the PLL
+ * and prescalers, flash latency before the PLL switch-back).  Note that
+ * if the QSPI2/XIP clock is derived from HCLK, raising HCLK 100M -> 150M
+ * also raises the XIP read frequency; the flash timing must tolerate it.
  */
-#if defined(HAL_XIP_ENABLED) && HAL_XIP_ENABLED && !defined(HAL_FORCE_CLOCK_INIT)
-#define CH32_SKIP_CLOCK_INIT 1
-#else
-#define CH32_SKIP_CLOCK_INIT 0
-#endif
 
 typedef struct {
     GPIO_TypeDef      *gpio;
@@ -230,6 +222,114 @@ static void ch32_gpio_init(void)
     }
 }
 
+/*
+ * Configure the clock tree for SYSCLK=300MHz, HCLK=150MHz.
+ *
+ * Clock path: HSE(25MHz) -> PLL_SRC_DIV=1 -> PLL_MUL=12 -> SYSCLK=300MHz
+ *             HPRE_DIV1 -> V5F core = 300MHz
+ *             FPRE_DIV2 -> HCLK = 150MHz
+ *
+ * This runs before .data/.bss are initialized (see crt0.S:223), so only
+ * register and rodata operations are allowed.  Like the __early_init() it
+ * is called from (.wflow3, common_ch32.ld), it executes from the XIP flash
+ * window: the vendor preamble switches SYSCLK back to HSI first, so the
+ * fetch path only slows down, never glitches.
+ */
+static void ch32_clock_init_300m(void)
+{
+    /*
+     * Reset the clock configuration to the default state (HSI as SYSCLK,
+     * PLLs released, registers back to reset values). This is the vendor
+     * SystemInit() preamble, taken from ch32h417_clock_init().
+     */
+    RCC->CTLR |= (uint32_t)0x00000001;
+    RCC->CFGR0 &= (uint32_t)0x305C0000;
+    CH32H417_DSB();
+    while ((RCC->CFGR0 & (uint32_t)RCC_SWS) != (uint32_t)0x00) {
+    }
+    RCC->CFGR0 &= (uint32_t)0xFFBFFFFF;
+    RCC->PLLCFGR &= (uint32_t)0x7FFFFFFF;
+    RCC->CTLR &= (uint32_t)0x6AA6FFFF;
+    RCC->CTLR &= (uint32_t)0xFFFBFFFF;
+    RCC->PLLCFGR &= (uint32_t)0x0FFFC000;
+    RCC->PLLCFGR |= (uint32_t)0x00000004;
+    RCC->INTR = 0x00FF0000;
+    RCC->CFGR2 &= 0x0C600000;
+    RCC->PLLCFGR2 &= 0xFFF0E080;
+    RCC->PLLCFGR2 |= 0x00080020;
+
+    /* Enable HSE and wait for it to stabilize. */
+    {
+        uint32_t start_up_counter = 0U;
+        uint32_t hse_status;
+
+        RCC->CTLR |= (uint32_t)RCC_HSEON;
+        CH32H417_DSB();
+        do {
+            hse_status = RCC->CTLR & RCC_HSERDY;
+            start_up_counter++;
+        } while ((hse_status == 0U) && (start_up_counter != HSE_STARTUP_TIMEOUT));
+
+        if ((RCC->CTLR & RCC_HSERDY) == RESET) {
+            /* HSE start-up failed: stay on HSI, the system will run at
+               the reset clock frequency. */
+            return;
+        }
+    }
+
+    /* Configure the main PLL:
+     *   PLL_SRC_DIV = 1 (encoded as 0 in the register)
+     *   PLL_MUL = 12 (encoded as 0x0B in PLLMUL[4:0])
+     *   PLL source = HSE
+     */
+    RCC->PLLCFGR &= (uint32_t)~RCC_PLLMUL;
+    RCC->PLLCFGR |= (uint32_t)0x0BU;  /* x12 */
+    RCC->PLLCFGR &= (uint32_t)~RCC_PLL_SRC_DIV;
+    RCC->PLLCFGR |= (uint32_t)0x00U;  /* DIV1 (encoded as 0) */
+    RCC->PLLCFGR &= (uint32_t)~RCC_PLLSRC;
+    RCC->PLLCFGR |= (uint32_t)RCC_PLLSRC_HSE;
+    CH32H417_DSB();
+    while ((RCC->PLLCFGR & (uint32_t)RCC_PLLSRC) != (uint32_t)RCC_PLLSRC_HSE) {
+    }
+
+    /* Enable the main PLL and wait for it to lock. */
+    RCC->CTLR |= RCC_PLLON;
+    CH32H417_DSB();
+    while ((RCC->CTLR & RCC_PLLRDY) != (uint32_t)RCC_PLLRDY) {
+    }
+
+    /* Select the main PLL as the system PLL source (SYSPLL_SEL = 0). */
+    RCC->PLLCFGR &= (uint32_t)~RCC_SYSPLL_GATE;
+    RCC->PLLCFGR &= (uint32_t)~RCC_SYSPLL_SEL;
+    CH32H417_DSB();
+    while ((RCC->PLLCFGR & (uint32_t)RCC_SYSPLL_SEL) != (uint32_t)0x00) {
+    }
+
+    /* Configure prescalers:
+     *   HPRE_DIV1 -> V5F core = SYSCLK = 300MHz
+     *   FPRE_DIV2 -> HCLK = SYSCLK / 2 = 150MHz
+     */
+    RCC->CFGR0 &= (uint32_t)~RCC_HPRE;
+    RCC->CFGR0 |= (uint32_t)RCC_HPRE_DIV1;
+    RCC->CFGR0 &= (uint32_t)~RCC_FPRE;
+    RCC->CFGR0 |= (uint32_t)RCC_FPRE_DIV2;
+
+    /* Configure flash latency for HCLK=150MHz.
+     * HCLK <= 150MHz requires FLASH_ACTLR_LATENCY_HCLK_DIV4.
+     */
+    FLASH->ACTLR = (FLASH->ACTLR & ~((uint32_t)FLASH_ACTLR_SCK_CFG)) |
+                   (uint32_t)FLASH_ACTLR_LATENCY_HCLK_DIV1;
+    CH32H417_DSB();
+
+    /* Switch SYSCLK to the PLL output. */
+    RCC->PLLCFGR |= (uint32_t)RCC_SYSPLL_GATE;
+    RCC->CFGR0 &= (uint32_t)~RCC_SW;
+    RCC->CFGR0 |= (uint32_t)RCC_SW_PLL;
+    CH32H417_DSB();
+    while ((RCC->CFGR0 & (uint32_t)RCC_SWS) != (uint32_t)0x08) {
+    }
+}
+
 /* Called from crt0 before .data/.bss are set up (see crt0.S:223).  Only
    register/rodata operations are allowed here.  The full GPIO table is
    applied from boardInit(), after static data is valid; ch32_gpio_ports
@@ -254,7 +354,7 @@ void __early_init(void)
     }
 
     ch32_gpio_clock_enable();
-    ch32h417_clock_init();
+    ch32_clock_init_300m();
 }
 
 void boardInit(void)
