@@ -96,6 +96,11 @@ SPIBus::SPIBus(uint8_t _bus) :
     bus(_bus)
 {
     chMtxObjectInit(&dma_lock);
+#if defined(CH32H417)
+    spi_started = false;
+    applied_clock_freq = 0;
+    applied_mode = 0;
+#endif
 
     // allow for sharing of DMA channels with other peripherals
     dma_handle = NEW_NOTHROW Shared_DMA(spi_devices[bus].dma_channel_tx,
@@ -436,8 +441,28 @@ void SPIBus::start_peripheral(void)
     // restore sck pin mode from stop_peripheral()
     stm32_set_line_mode(spi_devices[bus].sck_line, sck_mode);
 #endif
+#if defined(CH32H417)
+    applied_clock_freq = spicfg.clock_freq;
+    applied_mode = spicfg.mode;
+#endif
     spi_started = true;
 }
+
+#if defined(CH32H417)
+/*
+  start the peripheral unless it is already running with the requested
+  configuration.  Avoids the expensive stop/start cycle (DMA stream
+  free/allocate, NVIC and SCK pin reconfiguration) on every SPI transaction.
+ */
+void SPIBus::start_peripheral_if_changed(uint32_t clock_freq, uint32_t mode)
+{
+    if (spi_started && applied_clock_freq == clock_freq && applied_mode == mode) {
+        return;
+    }
+    stop_peripheral();
+    start_peripheral();
+}
+#endif
 
 /* restore the SPI clock without using RTOS or DMA services */
 void SPIBus::crashdump_prepare_peripheral(void)
@@ -550,8 +575,12 @@ bool SPIDevice::acquire_bus(bool set, bool skip_cs)
 #endif
 #endif // CH32H417
         bus.spi_mode = device_desc.mode;
+#if defined(CH32H417)
+        bus.start_peripheral_if_changed(freq_flag, device_desc.mode);
+#else
         bus.stop_peripheral();
         bus.start_peripheral();
+#endif
         if(!skip_cs) {
             spiSelectI(spi_devices[device_desc.bus].driver);                /* Slave Select assertion.          */
         }
