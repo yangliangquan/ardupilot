@@ -223,6 +223,18 @@ static void ch32_gpio_init(void)
 }
 
 /*
+ * Clock tree selection.  The default 300MHz/150MHz tree is the one
+ * described by ch32h417_mcuconf.h; set CH32H417_CLOCK_480M to 1 (for
+ * example from hwdef.dat) to build the redundant 480MHz/120MHz tree
+ * instead.  The frequency macros in ch32h417_mcuconf.h must match the
+ * selected tree, see ch32_clock_init_480m().
+ */
+#ifndef CH32H417_CLOCK_480M
+#define CH32H417_CLOCK_480M 0
+#endif
+
+#if !CH32H417_CLOCK_480M
+/*
  * Configure the clock tree for SYSCLK=300MHz, HCLK=150MHz.
  *
  * Clock path: HSE(25MHz) -> PLL_SRC_DIV=1 -> PLL_MUL=12 -> SYSCLK=300MHz
@@ -330,6 +342,144 @@ static void ch32_clock_init_300m(void)
     }
 }
 
+#endif /* !CH32H417_CLOCK_480M */
+
+#if CH32H417_CLOCK_480M
+/*
+ * Redundant clock tree for SYSCLK=480MHz, HCLK=120MHz.
+ *
+ * HSE (25MHz) cannot reach 480MHz through the main PLL (x19.2 is not an
+ * available multiplier), so this tree uses the fixed 480MHz USBHS PLL as
+ * the system PLL, following the vendor
+ * SetSYSCLK_480M_CoreCLK_V5F_480M_V3F_120M_HSE() sequence:
+ *
+ *   HSE(25MHz) -> USBHS PLL (fixed) -> SYSCLK = 480MHz
+ *              -> HPRE_DIV1 -> V5F core = 480MHz
+ *              -> FPRE_DIV4 -> HCLK = 120MHz
+ *
+ * A V5F core above 400MHz requires VDDK = 1.25V, programmed before the
+ * PLL is enabled (the same setting hal_lld.c applies for
+ * CH32H417_VDDK_BOOST).  HCLK=120MHz requires the HCLK/2 flash clock.
+ *
+ * Like ch32_clock_init_300m() this runs from crt0 before .data/.bss are
+ * initialized, and it executes from the XIP flash window: the vendor
+ * preamble switches SYSCLK back to HSI first, so the fetch path only
+ * slows down, never glitches.
+ *
+ * Selecting this tree requires ch32h417_mcuconf.h to match it:
+ *   CH32H417_SYSPLL_SOURCE = CH32H417_SYSPLL_USBHS
+ *   CH32H417_HPRE_DIV      = 1
+ *   CH32H417_FPRE_DIV      = 4
+ *   CH32H417_VDDK_BOOST    = TRUE
+ * Otherwise the compile-time CH32H417_HCLK (150MHz) disagrees with the
+ * hardware and hal_lld_init() asserts.
+ */
+static void ch32_clock_init_480m(void)
+{
+    /*
+     * Reset the clock configuration to the default state (HSI as SYSCLK,
+     * PLLs released, registers back to reset values). This is the vendor
+     * SystemInit() preamble, taken from ch32h417_clock_init().
+     */
+    RCC->CTLR |= (uint32_t)0x00000001;
+    RCC->CFGR0 &= (uint32_t)0x305C0000;
+    CH32H417_DSB();
+    while ((RCC->CFGR0 & (uint32_t)RCC_SWS) != (uint32_t)0x00) {
+    }
+    RCC->CFGR0 &= (uint32_t)0xFFBFFFFF;
+    RCC->PLLCFGR &= (uint32_t)0x7FFFFFFF;
+    RCC->CTLR &= (uint32_t)0x6AA6FFFF;
+    RCC->CTLR &= (uint32_t)0xFFFBFFFF;
+    RCC->PLLCFGR &= (uint32_t)0x0FFFC000;
+    RCC->PLLCFGR |= (uint32_t)0x00000004;
+    RCC->INTR = 0x00FF0000;
+    RCC->CFGR2 &= 0x0C600000;
+    RCC->PLLCFGR2 &= 0xFFF0E080;
+    RCC->PLLCFGR2 |= 0x00080020;
+
+    /*
+     * VDDK = 1.25V.  The vendor and hal_lld.c program it before the PLL
+     * is started; the 480MHz V5F core is only rated for that voltage.
+     */
+    {
+        volatile uint32_t *cfgr0 = (volatile uint32_t *)SYS_CFGR0_BASE;
+        uint32_t vddk = *cfgr0;
+
+        vddk &= ~(0x7U << 4);
+        vddk |= (0x5U << 4);
+        *cfgr0 = vddk;
+        CH32H417_DSB();
+    }
+
+    /* Enable HSE and wait for it to stabilize. */
+    {
+        uint32_t start_up_counter = 0U;
+        uint32_t hse_status;
+
+        RCC->CTLR |= (uint32_t)RCC_HSEON;
+        CH32H417_DSB();
+        do {
+            hse_status = RCC->CTLR & RCC_HSERDY;
+            start_up_counter++;
+        } while ((hse_status == 0U) && (start_up_counter != HSE_STARTUP_TIMEOUT));
+
+        if ((RCC->CTLR & RCC_HSERDY) == RESET) {
+            /* HSE start-up failed: stay on HSI, the system will run at
+               the reset clock frequency. */
+            return;
+        }
+    }
+
+    /* USBHS PLL: 25MHz HSE reference, fixed 480MHz output. */
+    RCC->PLLCFGR2 &= (uint32_t)~RCC_USBHSPLL_REFSEL;
+    RCC->PLLCFGR2 |= (uint32_t)RCC_USBHSPLL_REFSEL_25MHZ;
+    RCC->PLLCFGR2 &= (uint32_t)~RCC_USBHSPLLSRC;
+    RCC->PLLCFGR2 |= (uint32_t)RCC_USBHSPLLSRC_HSE;
+    CH32H417_DSB();
+    while ((RCC->PLLCFGR2 & (uint32_t)RCC_USBHSPLLSRC) !=
+           (uint32_t)RCC_USBHSPLLSRC_HSE) {
+    }
+
+    /* Enable the USBHS PLL and wait for it to lock. */
+    RCC->CTLR |= RCC_USBHS_PLLON;
+    CH32H417_DSB();
+    while ((RCC->CTLR & RCC_USBHS_PLLRDY) != (uint32_t)RCC_USBHS_PLLRDY) {
+    }
+
+    /* Select the USBHS PLL as the system PLL source. */
+    RCC->PLLCFGR &= (uint32_t)~RCC_SYSPLL_GATE;
+    RCC->PLLCFGR &= (uint32_t)~RCC_SYSPLL_SEL;
+    RCC->PLLCFGR |= (uint32_t)RCC_SYSPLL_USBHS;
+    CH32H417_DSB();
+    while ((RCC->PLLCFGR & (uint32_t)RCC_SYSPLL_SEL) !=
+           (uint32_t)RCC_SYSPLL_USBHS) {
+    }
+
+    /* Configure prescalers:
+     *   HPRE_DIV1 -> V5F core = SYSCLK = 480MHz
+     *   FPRE_DIV4 -> HCLK = SYSCLK / 4 = 120MHz
+     */
+    RCC->CFGR0 &= (uint32_t)~RCC_HPRE;
+    RCC->CFGR0 |= (uint32_t)RCC_HPRE_DIV1;
+    RCC->CFGR0 &= (uint32_t)~RCC_FPRE;
+    RCC->CFGR0 |= (uint32_t)RCC_FPRE_DIV4;
+
+    /* Configure the flash clock for HCLK=120MHz: HCLK/2. */
+    FLASH->ACTLR = (FLASH->ACTLR & ~((uint32_t)FLASH_ACTLR_SCK_CFG)) |
+                   (uint32_t)FLASH_ACTLR_LATENCY_HCLK_DIV1;
+    CH32H417_DSB();
+
+    /* Switch SYSCLK to the PLL output. */
+    RCC->PLLCFGR |= (uint32_t)RCC_SYSPLL_GATE;
+    RCC->CFGR0 &= (uint32_t)~RCC_SW;
+    RCC->CFGR0 |= (uint32_t)RCC_SW_PLL;
+    CH32H417_DSB();
+    while ((RCC->CFGR0 & (uint32_t)RCC_SWS) != (uint32_t)0x08) {
+    }
+}
+
+#endif /* CH32H417_CLOCK_480M */
+
 /* Called from crt0 before .data/.bss are set up (see crt0.S:223).  Only
    register/rodata operations are allowed here.  The full GPIO table is
    applied from boardInit(), after static data is valid; ch32_gpio_ports
@@ -354,7 +504,11 @@ void __early_init(void)
     }
 
     ch32_gpio_clock_enable();
+#if CH32H417_CLOCK_480M
+    ch32_clock_init_480m();
+#else
     ch32_clock_init_300m();
+#endif
 }
 
 void boardInit(void)
