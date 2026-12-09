@@ -688,6 +688,23 @@ SECTIONS
     *libch.a:hal_spi_v2_lld.o(.text.spi_lld_serve_tx_interrupt)
     *libch.a:hal_spi_v2_lld.o(.text.spi_lld_stop_transfer)
     *libch.a:hal_spi_v2_lld.o(.text.spi_lld_polled_exchange)
+    /* rest of the per-transaction SPI path: acquire/release, chip select,
+       peripheral start/stop, DMA stream allocation and the completion
+       interrupts.  Left in the XIP window these dominate the transaction
+       cost (a 3 byte register read measured ~145us), which makes it
+       impossible to poll the IMU at 8kHz. */
+    *libArduCopter_libs.a:SPIDevice.cpp.0.o(.text._ZN7ChibiOS9SPIDevice11acquire_busEbb)
+    *libArduCopter_libs.a:SPIDevice.cpp.0.o(.text._ZN7ChibiOS6SPIBus27start_peripheral_if_changedEmm)
+    *libArduCopter_libs.a:SPIDevice.cpp.0.o(.text._ZN7ChibiOS9SPIDevice15set_chip_selectEb)
+    *libArduCopter_libs.a:SPIDevice.cpp.0.o(.text._ZN7ChibiOS6SPIBus16start_peripheralEv)
+    *libArduCopter_libs.a:SPIDevice.cpp.0.o(.text._ZN7ChibiOS6SPIBus15stop_peripheralEv)
+    *libArduCopter_libs.a:Device.cpp.0.o(.text._ZN6AP_HAL6Device19check_next_registerERNS0_8checkregE)
+    *libArduCopter_libs.a:Device.cpp.0.o(.text._ZN6AP_HAL6Device19check_next_registerEv)
+    *libch.a:hal_spi.o(.text*)
+    *libch.a:hal_spi_v2_lld.o(.text*)
+    *libch.a:hal_dma_lld.o(.text*)
+    *libch.a:chschd.o(.text.chSchWakeupS)
+    *libch.a:stm32_util.o(.text.stm32_set_line_mode)
     *libArduCopter_libs.a:AP_NavEKF3_core.cpp.3.o(.text._ZN12NavEKF3_core20CovariancePredictionEP7Vector3IfE)
     *libArduCopter_libs.a:AP_GPS_UBLOX.cpp.0.o(.text._ZN12AP_GPS_UBLOX10_parse_gpsEv)
     *libArduCopter_libs.a:AP_NavEKF3_MagFusion.cpp.3.o(.text._ZN12NavEKF3_core16FuseMagnetometerEv)
