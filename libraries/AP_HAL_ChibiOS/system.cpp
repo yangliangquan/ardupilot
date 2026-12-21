@@ -353,7 +353,10 @@ void save_fault_watchdog(uint16_t line, FaultType fault_type, uint32_t fault_add
                     strncpy_noterm(pd.thread_name4, tp->name, 4);
                 }
             }
+#if !defined(CH32H417)
+            // the QingKe V5F has no ARM SCB
             pd.fault_icsr = SCB->ICSR;
+#endif
             pd.fault_lr = lr;
         }
         stm32_watchdog_save((uint32_t *)&hal.util->persistent_data, (sizeof(hal.util->persistent_data)+3)/4);

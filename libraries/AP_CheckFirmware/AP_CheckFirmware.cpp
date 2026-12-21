@@ -82,7 +82,8 @@ static check_fw_result_t check_good_firmware_signed(void)
 {
     const uint8_t sig[8] = AP_APP_DESCRIPTOR_SIGNATURE_SIGNED;
     const uint8_t *flash1 = (const uint8_t *)(FLASH_LOAD_ADDRESS + (FLASH_BOOTLOADER_LOAD_KB + APP_START_OFFSET_KB)*1024);
-    const uint32_t flash_size = (BOARD_FLASH_SIZE - (FLASH_BOOTLOADER_LOAD_KB + APP_START_OFFSET_KB))*1024;
+    const uint32_t flash_size = (BOARD_FLASH_SIZE - (FLASH_RESERVE_START_KB + FLASH_BOOTLOADER_LOAD_KB +
+                                                      FLASH_RESERVE_END_KB + APP_START_OFFSET_KB))*1024;
     const app_descriptor_signed *ad = (const app_descriptor_signed *)memmem(flash1, flash_size-sizeof(app_descriptor_signed), sig, sizeof(sig));
     if (ad == nullptr) {
         // no application signature
@@ -134,7 +135,8 @@ static check_fw_result_t check_good_firmware_unsigned(void)
 {
     const uint8_t sig[8] = AP_APP_DESCRIPTOR_SIGNATURE_UNSIGNED;
     const uint8_t *flash1 = (const uint8_t *)(FLASH_LOAD_ADDRESS + (FLASH_BOOTLOADER_LOAD_KB + APP_START_OFFSET_KB)*1024);
-    const uint32_t flash_size = (BOARD_FLASH_SIZE - (FLASH_BOOTLOADER_LOAD_KB + APP_START_OFFSET_KB))*1024;
+    const uint32_t flash_size = (BOARD_FLASH_SIZE - (FLASH_RESERVE_START_KB + FLASH_BOOTLOADER_LOAD_KB +
+                                                      FLASH_RESERVE_END_KB + APP_START_OFFSET_KB))*1024;
     const app_descriptor_unsigned *ad = (const app_descriptor_unsigned *)memmem(flash1, flash_size-sizeof(app_descriptor_unsigned), sig, sizeof(sig));
     if (ad == nullptr) {
         // no application signature
@@ -209,7 +211,8 @@ const app_descriptor_t *get_app_descriptor(void)
     const uint8_t sig[8] = AP_APP_DESCRIPTOR_SIGNATURE_UNSIGNED;
 #endif
     const uint8_t *flash1 = (const uint8_t *)(FLASH_LOAD_ADDRESS + (FLASH_BOOTLOADER_LOAD_KB + APP_START_OFFSET_KB)*1024);
-    const uint32_t flash_size = (BOARD_FLASH_SIZE - (FLASH_BOOTLOADER_LOAD_KB + APP_START_OFFSET_KB))*1024;
+    const uint32_t flash_size = (BOARD_FLASH_SIZE - (FLASH_RESERVE_START_KB + FLASH_BOOTLOADER_LOAD_KB +
+                                                      FLASH_RESERVE_END_KB + APP_START_OFFSET_KB))*1024;
     const app_descriptor_t *ad = (const app_descriptor_t *)memmem(flash1, flash_size-sizeof(app_descriptor_t), sig, sizeof(sig));
     return ad;
 }

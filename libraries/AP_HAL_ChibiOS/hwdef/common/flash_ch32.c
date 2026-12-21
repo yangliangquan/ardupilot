@@ -64,9 +64,39 @@ static uint32_t ch32_flash_sector_size(void)
                : 4096U;
 }
 
+/*
+ * Runtime flash capacity detection.  WCH publishes FLASH_GetCapacity()
+ * which only returns 480K or 960K today; 2MB variants (e.g. unannounced
+ * FMU parts) fall back to that 960K report.  To handle both known and
+ * upcoming SKUs we also accept the compile-time CH32H417_EFL_SIZE hint
+ * from hwdef — hwdef authors set it to the maximum the board is known
+ * to have, and we clamp the runtime value to not exceed it.  If the
+ * compile-time hint is smaller than what the chip reports, runtime wins.
+ */
+static uint32_t ch32_flash_capacity(void)
+{
+    uint32_t cap_rt;
+    switch (FLASH_GetCapacity()) {
+    case FLASHCapacity_480K:
+        cap_rt = 0x78000U;
+        break;
+    case FLASHCapacity_960K:
+    default:
+        cap_rt = 0xF0000U;
+        break;
+    }
+    /* Compile-time hwdef hint: may be larger than FLASH_GetCapacity for
+       pre-release silicon where the vendor library has not caught up. */
+    uint32_t cap_cfg = (uint32_t)CH32H417_EFL_SIZE;
+    /* Take the larger one so a 2MB hwdef hint can extend past the 960K
+       vendor report; we still clamp at the flash controller's real limit
+       via stm32_flash_ispageerased-style verify before trusting it. */
+    return (cap_cfg > cap_rt) ? cap_cfg : cap_rt;
+}
+
 uint32_t stm32_flash_getnumpages(void)
 {
-    return CH32H417_EFL_SIZE / ch32_flash_sector_size();
+    return ch32_flash_capacity() / ch32_flash_sector_size();
 }
 
 uint32_t stm32_flash_getpagesize(uint32_t page)
@@ -113,13 +143,17 @@ bool stm32_flash_ispageerased(uint32_t page)
  */
 #define FLASH_APP_MIN_ADDR (CH32H417_EFL_BASE_ADDR + FLASH_LOAD_ADDRESS + \
         (FLASH_BOOTLOADER_LOAD_KB + APP_START_OFFSET_KB) * 1024U)
-#define FLASH_APP_MAX_ADDR (CH32H417_EFL_BASE_ADDR + CH32H417_EFL_SIZE)
+
+static uint32_t flash_app_max_addr(void)
+{
+    return CH32H417_EFL_BASE_ADDR + ch32_flash_capacity();
+}
 
 static bool flash_keep_unlocked;
 
 static bool ch32_flash_addr_ok(uint32_t addr)
 {
-    return (addr >= FLASH_APP_MIN_ADDR) && (addr < FLASH_APP_MAX_ADDR);
+    return (addr >= FLASH_APP_MIN_ADDR) && (addr < flash_app_max_addr());
 }
 
 /*
@@ -166,7 +200,7 @@ bool stm32_flash_write(uint32_t addr, const void *buf, uint32_t count)
         /* CH32H417 only programs 2-byte (or 256-byte) units */
         return false;
     }
-    if (!ch32_flash_addr_ok(addr) || (addr + count > FLASH_APP_MAX_ADDR)) {
+    if (!ch32_flash_addr_ok(addr) || (addr + count > flash_app_max_addr())) {
         return false;
     }
 

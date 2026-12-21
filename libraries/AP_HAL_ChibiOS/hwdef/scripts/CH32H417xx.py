@@ -67,17 +67,17 @@ mcu = {
     'UDID_START' : 0x1FFFF704,
 
     # ---- flash windows ----
-    # Internal CodeFlash XIP window.  V3F owns 0x00000000..0x0000FFFF,
-    # the V5F bootloader starts at 0x00010000 (zero wait states).
-    'FLASH_BASE' : 0x00001000,
+    # Internal CodeFlash XIP window mapped at 0x00000000, 2048K total.
+    # The board hwdef.dat reserves the V3F stub (0..8K), the AP
+    # bootloader (8K..64K) and the chip bootloader (last 64K) through
+    # FLASH_RESERVE_START_KB / FLASH_RESERVE_END_KB.
+    'FLASH_BASE' : 0x00000000,
     'FLASH_SIZE_KB' : 2048,
     # External NOR flash on QSPI2, memory mapped (XIP) at 0x70000000.
     # Only used when the board's hwdef.dat sets EXT_FLASH_SIZE_MB;
     # write_ch32_ldscript() then links the flight image against this
     # window instead of the internal CodeFlash one.
     'EXT_FLASH_BASE' : 0x70000000,
-    # Bootloader budget inside the internal CodeFlash.
-    'FLASH_BOOTLOADER_MAX_KB' : 60,
 
     'RAM_MAP' : [
         (0x20100000, 512, 3),  # shared SRAM: .sram/.ram2 static at base, heap tail

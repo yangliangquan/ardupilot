@@ -566,6 +566,19 @@ bootloader(unsigned timeout)
 
     memset(first_words, 0xFF, sizeof(first_words));
 
+#if defined(CH32H417) && !BOOT_FROM_EXT_FLASH
+    // Pre-populate first_words from flash so that PROTO_GET_CRC can
+    // correctly include the app's start words even when the bootloader
+    // has just woken up and hasn't entered a PROTO_PROG_MULTI download
+    // yet.  The CH32 deferred-write mechanism (saving the first words
+    // and programming them last in PROTO_BOOT) still works —
+    // PROTO_PROG_MULTI overwrites first_words with the real payload
+    // before anything is written to flash.
+    for (uint8_t i = 0; i < RESERVE_LEAD_WORDS; i++) {
+        first_words[i] = flash_func_read_word(i * 4);
+    }
+#endif
+
     if (!done_timer_init) {
         done_timer_init = true;
         chVTObjectInit(&systick_vt);
@@ -634,6 +647,11 @@ bootloader(unsigned timeout)
                 goto cmd_bad;
             }
             done_sync = true;
+            if (timeout) {
+                // a valid sync means the host is actively updating; give it
+                // time to complete the GET_DEVICE queries before timing out
+                timer[TIMER_BL_WAIT] = 5000;
+            }
             break;
 
         // get device info
@@ -1048,10 +1066,14 @@ bootloader(unsigned timeout)
                 }
 #if defined(CH32H417) && !BOOT_FROM_EXT_FLASH
                 // normalise the encrypted internal flash's erased value
-                // to the 0xffffffff the host image has at that offset;
-                // QSPI NOR already reads 0xffffffff when unwritten and
-                // 0xe339e339 there would be genuine image data.
-                if(p >= address && bytes == 0xe339e339) bytes = 0xffffffff;
+                // to the 0xffffffff the host image has at that offset.
+                // Do this unconditionally — any 0xe339e339 anywhere in the
+                // programmed area means erased flash, and the app-side
+                // calculate_fw_crc() also normalises unconditionally, so
+                // bootloader and app must agree.
+                if (bytes == 0xe339e339) {
+                    bytes = 0xffffffff;
+                }
 #endif
                 sum = crc32_small(sum, (uint8_t *)&bytes, sizeof(bytes));
             }

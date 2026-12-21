@@ -37,13 +37,17 @@
 #endif
 
 /* ---- serial / UART units ---- */
+/* The units that differ between boards are overridable from hwdef.dat
+   (hwdef.h is included before this file). */
 #define CH32H417_SERIAL_USE_USART1             TRUE
 #define CH32H417_SERIAL_USE_USART2             TRUE
 #define CH32H417_SERIAL_USE_USART3             TRUE
 #define CH32H417_SERIAL_USE_USART4             TRUE
 #define CH32H417_SERIAL_USE_USART5             TRUE
-#define CH32H417_SERIAL_USE_USART6             FALSE
+#define CH32H417_SERIAL_USE_USART6             TRUE
+#ifndef CH32H417_SERIAL_USE_USART7
 #define CH32H417_SERIAL_USE_USART7             TRUE
+#endif
 #define CH32H417_SERIAL_USE_USART8             FALSE
 
 /* A unit can only belong to one of SERIAL / SIO / UART. */
@@ -62,7 +66,9 @@
 #define CH32H417_UART_USE_USART4               FALSE
 #define CH32H417_UART_USE_USART5               FALSE
 #define CH32H417_UART_USE_USART6               FALSE
+#ifndef CH32H417_UART_USE_USART7
 #define CH32H417_UART_USE_USART7               FALSE
+#endif
 #define CH32H417_UART_USE_USART8               FALSE
 
 /* ---- buses used by the board ---- */
@@ -81,7 +87,9 @@
 #define CH32H417_PWM_USE_TIM3                  TRUE
 #define CH32H417_PWM_USE_TIM4                  TRUE
 #define CH32H417_PWM_USE_TIM5                  TRUE
+#ifndef CH32H417_PWM_USE_TIM8
 #define CH32H417_PWM_USE_TIM8                  FALSE
+#endif
 #define CH32H417_PWM_USE_TIM9                  FALSE
 #define CH32H417_PWM_USE_TIM10                 FALSE
 #define CH32H417_PWM_USE_TIM11                 FALSE
@@ -126,8 +134,12 @@
 #define CH32H417_FPRE_DIV       4U
 #define CH32H417_VDDK_BOOST     TRUE
 #else
+#ifndef CH32H417_PLL_MUL
 #define CH32H417_PLL_MUL                     12U
+#endif
+#ifndef CH32H417_FPRE_DIV
 #define CH32H417_FPRE_DIV                    2U
+#endif
 #endif
 
 #if HAL_XIP_ENABLED

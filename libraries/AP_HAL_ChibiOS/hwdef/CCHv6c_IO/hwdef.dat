@@ -1,0 +1,151 @@
+# hw definition file for processing by chibios_hwdef.py
+# for the CCH-v6c IOMCU (WCH CH32H415, QingKe V5F RISC-V).
+#
+# The IO application is loaded by the AP_Bootloader in CCHv6c_IO/hwdef-bl.dat
+# and talks to the FMU over USART7.  There is no parameter storage, no USB
+# and no external flash on this part.
+
+# MCU class and specific type
+MCU CH32H415xx CH32H415xx
+
+# crystal frequency (shared with the FMU)
+OSCILLATOR_HZ 25000000
+MCU_CLOCKRATE_MHZ 300
+
+# board ID. See Tools/AP_Bootloader/board_types.txt.  The IO shares the
+# CCH-v6c id: the FMU uploader only reads it back for the debug log.
+APJ_BOARD_ID TARGET_HW_CCH_V6C
+
+# Internal CodeFlash layout (1024K total):
+#   0K..8K      : V3F stub (reserved, not built in this source tree)
+#   8K..64K     : V5F AP_Bootloader (56K)
+#   64K..960K   : IO application image (896K, linked at 0x00010000)
+#   960K..1024K : chip bootloader (reserved)
+FLASH_SIZE_KB 1024
+FLASH_RESERVE_START_KB 64
+FLASH_RESERVE_END_KB 64
+
+# ChibiOS EFL at the base of the internal CodeFlash (see CCHv6c)
+define HAL_USE_EFL TRUE
+define CH32H417_EFL_USE_EFL1 TRUE
+define CH32H417_EFL_BASE_ADDR 0x08000000
+define CH32H417_EFL_SIZE 0x100000
+
+# firmware geometry used by the FMU-side CRC/upload logic.  The IO
+# computes its CRC over HAL_IOMCU_APP_SIZE_MAX bytes starting at
+# HAL_IOMCU_APP_LOAD_ADDRESS and the FMU pads the ROMFS image to the same
+# size, so this must match AP_IOMCU_FW_FLASH_SIZE in CCHv6c/hwdef.dat.
+define HAL_IOMCU_APP_LOAD_ADDRESS 0x00010000
+define HAL_IOMCU_APP_SIZE_MAX 0xE0000
+
+# this is the IO firmware, not a flight controller build
+IOMCU_FW 1
+define IOMCU_FW TRUE
+AUTOBUILD_TARGETS iofirmware
+
+define HAL_USE_EMPTY_STORAGE 1
+define HAL_STORAGE_SIZE 16384
+
+# USART7 is the link to the FMU.  It is driven as a raw ChibiOS UART with
+# DMA by AP_IOMCU/iofirmware; the CH32 UART driver allocates its DMA
+# streams dynamically, so no HAL_IO_FMU_COMMS_*_DMA_STREAM is needed.
+# The CH32H417_* selects are read by the CH32 port's mcuconf, which is
+# included after hwdef.h.
+define HAL_USE_UART TRUE
+define HAL_USE_SERIAL TRUE
+
+define CH32H417_UART_USE_USART7 TRUE
+define CH32H417_SERIAL_USE_USART7 FALSE
+
+define HAL_IO_FMU_COMMS UARTD7
+
+PB12 USART7_RX USART7 SPEED_HIGH
+PB13 USART7_TX USART7 SPEED_HIGH
+
+# USART1 is the Spektrum/DSM input (RX) and doubles as the IO debug
+# transmitter (TX).  The DSM bind sequence drives the RX pin as a GPIO.
+PA9  USART1_TX USART1 SPEED_HIGH
+PA10 USART1_RX USART1 SPEED_HIGH
+define HAL_IOMCU_DSM_SERIAL_DRIVER SD1
+define HAL_GPIO_PIN_SPEKTRUM_OUT PAL_LINE(GPIOA,10U)
+
+# USART3 carries SBUS in and out on the same port
+PC11 USART3_RX USART3 SPEED_HIGH
+PC10 USART3_TX USART3 SPEED_HIGH
+define HAL_IOMCU_RCIN_SERIAL_DRIVER SD3
+define HAL_IOMCU_SBUS_OUT_SERIAL_DRIVER SD3
+
+# there is no RSSI input on this board; a channel that is never sampled
+# makes the IO report VRSSI as zero
+define HAL_IOMCU_RSSI_ADC_CHANNEL 255
+
+# PWM output pins (IO_CH1..IO_CH8).  The GPIO numbers 101..108 are fixed
+# by the IO firmware (it uses GPIO(101+i) to switch channels to GPIO mode).
+PC6 TIM8_CH1 TIM8 PWM(1) GPIO(101)
+PC7 TIM8_CH2 TIM8 PWM(2) GPIO(102)
+PC8 TIM8_CH3 TIM8 PWM(3) GPIO(103)
+PC9 TIM8_CH4 TIM8 PWM(4) GPIO(104)
+PB6 TIM4_CH1 TIM4 PWM(5) GPIO(105)
+PB7 TIM4_CH2 TIM4 PWM(6) GPIO(106)
+PC1 TIM5_CH1 TIM5 PWM(7) GPIO(107)
+PC2 TIM5_CH2 TIM5 PWM(8) GPIO(108)
+
+# TIM8 is only used by the IO firmware, the FMU keeps it disabled
+define CH32H417_PWM_USE_TIM8 TRUE
+
+# safety switch and LEDs
+PE0  SAFETY_INPUT INPUT PULLDOWN
+PF13 SAFETY_LED OUTPUT HIGH OPENDRAIN
+PE14 AMBER_LED OUTPUT HIGH OPENDRAIN GPIO(90)
+PE15 LED2 OUTPUT LOW GPIO(92)
+
+# Spektrum receiver power control.  The IO firmware drives the pin
+# directly during the bind sequence, so no GPIO() number is needed.
+PF5 SPEKTRUM_PWR_EN OUTPUT LOW
+
+# analog inputs: servo rail voltage sense
+PA2 FMU_SERVORAIL_VCC_SENS ADC1 SCALE(3)
+
+# ADC setup (generic driver, used for both VSERVO and VRSSI)
+define HAL_USE_ADC TRUE
+define STM32_ADC_USE_ADC1 TRUE
+
+# no PPM/ICU input on this board: RC input is on USART1/USART3
+define HAL_USE_ICU FALSE
+
+# parameters are not stored on the IO
+define HAL_NO_FLASH_SUPPORT TRUE
+define HAL_INS_DEFAULT HAL_INS_NONE
+define HAL_USE_EMPTY_IO TRUE
+
+# the IO firmware uses the raw ChibiOS UART API, not the AP_HAL UART driver
+define AP_HAL_UARTDRIVER_ENABLED 0
+define HAL_LOGGING_ENABLED 0
+define CH_DBG_ENABLE_STACK_CHECK 0
+
+# avoid the RC output timer thread to save memory, as on the other IOMCUs.
+# The general timer thread must stay: it drives the 100Hz generic ADC
+# sampling that produces the servo rail voltage.
+define HAL_NO_RCOUT_THREAD
+
+define AP_HAL_SHARED_DMA_ENABLED 0
+
+# UART/RC protocol setup
+define SERIAL_BUFFERS_SIZE 32
+define DMA_RESERVE_SIZE 0
+define SOFTSIG_MAX_SIGNAL_TRANSITIONS 128
+
+define AP_RCPROTOCOL_BACKEND_DEFAULT_ENABLED 0
+define AP_RCPROTOCOL_PPMSUM_ENABLED 0
+define AP_RCPROTOCOL_IBUS_ENABLED 1
+define AP_RCPROTOCOL_SBUS_ENABLED 1
+define AP_RCPROTOCOL_DSM_ENABLED 1
+define AP_RCPROTOCOL_SUMD_ENABLED 1
+define AP_RCPROTOCOL_SRXL_ENABLED 1
+define AP_RCPROTOCOL_ST24_ENABLED 1
+define AP_RCPROTOCOL_FPORT_ENABLED 1
+
+define AP_BOOTLOADER_FLASHING_ENABLED 0
+define AP_FASTBOOT_ENABLED 0
+define AP_SCRIPTING_ENABLED 0
+define HAL_DSHOT_ENABLED 0

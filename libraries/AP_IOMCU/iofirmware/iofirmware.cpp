@@ -48,6 +48,20 @@ void loop();
 #define HAL_IO_FMU_COMMS UARTD2
 #endif
 
+#if defined(CH32H417)
+/*
+ * CH32 USART register-name aliases for the STM32-style member accesses
+ * below (usart->CR1/CR3/SR/DR).  The CH32 USART keeps the F1 register
+ * layout (CH32H417RM 19.11) but the vendor header names the blocks
+ * CTLR1/CTLR3/STATR/DATAR, as in UARTDriver.cpp.  File-local: all are
+ * #undef'd at the end of this file.
+ */
+#define CR1 CTLR1
+#define CR3 CTLR3
+#define SR  STATR
+#define DR  DATAR
+#endif // CH32H417
+
 #ifndef HAL_IOMCU_APP_SIZE_MAX
 #define HAL_IOMCU_APP_SIZE_MAX 0xf000
 #define HAL_IOMCU_APP_LOAD_ADDRESS 0x08001000
@@ -399,6 +413,13 @@ void AP_IOMCU_FW::init()
     // old NuttX based firmwares
     config.protocol_version = IOMCU_PROTOCOL_VERSION;
     config.protocol_version2 = IOMCU_PROTOCOL_VERSION2;
+#if defined(CH32H417)
+    // The QingKe V5F has no ARM DBGMCU/SCB identification registers.  Use
+    // the same synthetic device id scheme as the CH32 bootloader, with the
+    // low 12 bits identifying the part (415 for this IOMCU).
+    config.mcuid = 0x04150415;
+    config.cpuid = 0;
+#else
     config.mcuid = (*(uint32_t *)DBGMCU_BASE);
 #if defined(STM32F103xB) || defined(STM32F103x8)
     if (config.mcuid == 0) {
@@ -407,6 +428,7 @@ void AP_IOMCU_FW::init()
     }
 #endif
     config.cpuid = SCB->CPUID;
+#endif
 
     thread_ctx = chThdGetSelfX();
 
@@ -1191,6 +1213,15 @@ void AP_IOMCU_FW::calculate_fw_crc(void)
 
     for (unsigned p = 0; p < HAL_IOMCU_APP_SIZE_MAX; p += 4) {
         uint32_t bytes = *(uint32_t *)(p + HAL_IOMCU_APP_LOAD_ADDRESS);
+#if defined(CH32H417)
+        // the encrypted WCH internal CodeFlash reads erased words back
+        // as 0xe339e339, while the FMU pads the ROMFS image with 0xff.
+        // Normalise the same way the CH32 bootloader does in its
+        // PROTO_GET_CRC handling so the two CRCs can match.
+        if (bytes == 0xe339e339U) {
+            bytes = 0xffffffffU;
+        }
+#endif
         sum = crc32_small(sum, (const uint8_t *)&bytes, sizeof(bytes));
     }
 
@@ -1439,3 +1470,11 @@ void AP_IOMCU_FW::GPIO_write()
 }
 
 AP_HAL_MAIN();
+
+#if defined(CH32H417)
+#undef CR1
+#undef CR3
+#undef SR
+#undef DR
+#endif
+

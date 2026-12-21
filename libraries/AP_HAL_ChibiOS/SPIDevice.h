@@ -54,29 +54,12 @@ public:
     void start_peripheral(void);
     void stop_peripheral(void);
 
-#if defined(CH32H417)
-    /*
-      start the peripheral unless it is already running with the requested
-      configuration.  On CH32H417 the stop/start pair releases and re-allocates
-      both DMA streams, reconfigures the NVIC and switches the SCK pin between
-      GPIO and alternate function, which is far too expensive to do for every
-      SPI transaction at the 8kHz IMU polling rate.
-     */
-    void start_peripheral_if_changed(uint32_t clock_freq, uint32_t mode);
-#endif
-
     // restore hardware state needed by the polled crash dump path
     void crashdump_prepare_peripheral(void);
     void crashdump_restore_sck(void);
 
 private:
     bool spi_started;
-
-#if defined(CH32H417)
-    // configuration the peripheral was last started with
-    uint32_t applied_clock_freq;
-    uint32_t applied_mode;
-#endif
 
     // mode line for SCK pin
 #if HAL_SPI_SCK_SAVE_RESTORE

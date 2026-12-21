@@ -114,8 +114,30 @@
  * the ch32Dma* prefix.  The ISR callback type has the same signature
  * (void (*)(void *p, uint32_t flags)) on both ports.
  */
-#define dmaStreamAllocI(_id, _prio, _func, _arg)                            \
-        ch32DmaStreamAllocI(CH32_DMA_STREAM_ID_ANY, _prio, _func, _arg)
+/*
+ * Stream-id preserving allocation.  dma_resolver.py emits a specific
+ * STM32_DMA_STREAM_ID for each peripheral, but the old bridge macro
+ * discarded that id and always asked for CH32_DMA_STREAM_ID_ANY.  With
+ * 16 DMAMUX-fed streams shared between every UART/SPI/I2C/ADC/SDIO,
+ * this caused First-Fit races where a late allocator (e.g. SPI1 for
+ * IMU probes) could find no stream left after an earlier UART took
+ * its pick.  Try the resolver-assigned id first; fall back to ANY
+ * only when that specific stream is already held.
+ *
+ * Statement-expression form: the WCH DMA types aren't visible when
+ * this header is pulled in (hwdef.h → chconf.h is very early), so a
+ * static inline can't reference them.  The macro expands at the call
+ * site, after hal.h has included hal_dma_lld.h and the types exist.
+ */
+#define dmaStreamAllocI(_id, _prio, _func, _arg)                           \
+    ({                                                                      \
+        const ch32_dma_stream_t *__s = NULL;                                \
+        if ((_id) < CH32_DMA_STREAMS) {                                     \
+            __s = ch32DmaStreamAllocI((_id), (_prio), (_func), (_arg));    \
+        }                                                                   \
+        __s ? __s : ch32DmaStreamAllocI(CH32_DMA_STREAM_ID_ANY,            \
+                                        (_prio), (_func), (_arg));          \
+    })
 #define dmaStreamFreeI ch32DmaStreamFreeI
 #define dmaStreamSetPeripheral ch32DmaStreamSetPeripheral
 #define dmaStreamSetMemory0 ch32DmaStreamSetMemory0
@@ -377,6 +399,16 @@
 #define USART_CR1_PS USART_CTLR1_PS
 #define USART_CR1_RXNEIE USART_CTLR1_RXNEIE
 #define USART_CR1_IDLEIE USART_CTLR1_IDLEIE
+#define USART_CR1_TCIE USART_CTLR1_TCIE
+#define USART_CR1_SBK USART_CTLR1_SBK
+#define USART_SR_TC USART_STATR_TC
+#define USART_SR_IDLE USART_STATR_IDLE
+#define USART_SR_LBD USART_STATR_LBD
+#define USART_SR_ORE USART_STATR_ORE
+#define USART_SR_NE USART_STATR_NE
+#define USART_SR_FE USART_STATR_FE
+#define USART_SR_PE USART_STATR_PE
+#define USART_CR2_STOP_1 USART_CTLR2_STOP_1
 /* Stop-bit values follow the ChibiOS STM32 serial LLD convention
    (hal_serial_lld.h): STOP1_BITS selects 1 stop bit (field 0b00) and
    STOP2_BITS selects 2 stop bits (field 0b10 = 0x2000, WCH

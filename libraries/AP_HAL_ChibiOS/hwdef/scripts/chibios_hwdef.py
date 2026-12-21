@@ -1154,6 +1154,7 @@ class ChibiOSHWDef(hwdef.HWDef):
         if int_flash_base is None:
             int_flash_base = 0x08000000
         f.write('#define FLASH_LOAD_ADDRESS 0x%08x\n' % (int_flash_base + flash_reserve_start*1024))
+        f.write('#define FLASH_RESERVE_START_KB %u\n' % flash_reserve_start)
         # can be no persistent parameters if no space allocated for them
         if not self.is_bootloader_fw() and flash_reserve_start == 0:
             f.write('#define HAL_ENABLE_SAVE_PERSISTENT_PARAMS 0\n')
@@ -1587,14 +1588,15 @@ INCLUDE common.ld
                             - ext_flash_reserve_start - ext_flash_reserve_end)
 
         int_flash_base = self.get_mcu_config('FLASH_BASE', True)
-        int_flash_size_kb = self.get_mcu_config('FLASH_SIZE_KB', True)
-        boot_flash_len_kb = self.get_mcu_config('FLASH_BOOTLOADER_MAX_KB', False)
-        if boot_flash_len_kb is None:
-            boot_flash_len_kb = self.get_config('FLASH_BOOTLOADER_LOAD_KB', type=int)
+        int_flash_size_kb = self.get_config('FLASH_SIZE_KB', type=int, required=False)
+        if int_flash_size_kb is None:
+            int_flash_size_kb = self.get_mcu_config('FLASH_SIZE_KB', True)
+        flash_reserve_start = self.get_config('FLASH_RESERVE_START_KB', default=0, type=int)
+        flash_reserve_end = self.get_config('FLASH_RESERVE_END_KB', default=0, type=int)
+        boot_flash_len_kb = self.get_config('FLASH_BOOTLOADER_LOAD_KB', type=int, required=False)
 
         self.env_vars['EXT_FLASH_RESERVE_START_KB'] = str(ext_flash_reserve_start)
-        self.env_vars['FLASH_RESERVE_START_KB'] = str(self.get_config(
-            'FLASH_RESERVE_START_KB', default=0, type=int))
+        self.env_vars['FLASH_RESERVE_START_KB'] = str(flash_reserve_start)
         self.env_vars['HAS_EXTERNAL_FLASH_SECTIONS'] = 0 if self.is_bootloader_fw() else 1 if ext_flash_len_kb != 0 else 0
         self.progress("Generating ldscript.ld (CH32H417 RISC-V)")
         with open(fname, 'w') as f:
@@ -1602,6 +1604,10 @@ INCLUDE common.ld
                 # common_ch32_boot.ld links .text with VMA in ITCM; the
                 # always-compiled crt0 copy loop relocates it (guarded by
                 # __text_lma != __text_base__, so flight XIP images skip).
+                if boot_flash_len_kb is None:
+                    self.error("CH32H417: FLASH_BOOTLOADER_LOAD_KB is required "
+                               "for bootloader builds")
+                boot_base = int_flash_base + flash_reserve_start * 1024
                 flash_total_kb = boot_flash_len_kb
                 f.write('''/* generated ldscript.ld - CH32H417 internal-flash bootloader */
 MEMORY
@@ -1617,7 +1623,7 @@ MEMORY
 REGION_ALIAS("default_flash", flash);
 
 INCLUDE common.ld
-''' % (int_flash_base, boot_flash_len_kb,
+''' % (boot_base, boot_flash_len_kb,
        itcm_base, itcm_len, sram_base, sram_len, dtcm_base, dtcm_len))
             else:
                 if ext_flash_base is not None and ext_flash_len_kb > 0:
@@ -1628,12 +1634,13 @@ INCLUDE common.ld
                     window = "external QSPI XIP"
                 else:
                     # No EXT_FLASH in hwdef.dat: keep the image in the
-                    # internal CodeFlash above the bootloader budget.
-                    app_base = int_flash_base + boot_flash_len_kb * 1024
-                    codeflash_end = int_flash_size_kb * 1024
+                    # internal CodeFlash above FLASH_RESERVE_START_KB and
+                    # below FLASH_RESERVE_END_KB.
+                    app_base = int_flash_base + flash_reserve_start * 1024
+                    codeflash_end = (int_flash_size_kb - flash_reserve_end) * 1024
                     if codeflash_end <= app_base:
-                        self.error("CH32H417 app window is empty: bootloader "
-                                   "budget covers the whole CodeFlash")
+                        self.error("CH32H417 app window is empty: bootloader/end "
+                                   "reservations cover the whole CodeFlash")
                     app_len_kb = (codeflash_end - app_base) // 1024
                     window = "internal CodeFlash XIP"
                 flash_total_kb = app_len_kb

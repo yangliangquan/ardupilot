@@ -1,9 +1,12 @@
 # hw definition file for processing by chibios_hwdef.py
 # for the CCH-v6c hardware (WCH CH32H417, Pixhawk v6C-compatible layout)
-# BOOTLOADER build: runs from internal CodeFlash (0x00001000..0x00010000)
-# and programs the flight image into the app-image NOR flash on QSPI2.
-# EXT_FLASH_SIZE_MB below makes the script emit BOOT_FROM_EXT_FLASH and
-# point APP_START_ADDRESS at the QSPI XIP window (0x70000000).
+# BOOTLOADER build: internal CodeFlash only (no external flash).
+#
+# Internal CodeFlash layout (2048K total):
+#   0K..8K      : V3F stub (reserved, not built in this source tree)
+#   8K..64K     : V5F AP_Bootloader (56K)
+#   64K..1984K  : application image (1920K)
+#   1984K..2048K: chip bootloader (reserved)
 
 # MCU class and specific type
 MCU CH32H417xx CH32H417xx
@@ -23,28 +26,22 @@ USB_PRODUCT 0x0053 # FIXME: provisional
 # board ID. See Tools/AP_Bootloader/board_types.txt
 APJ_BOARD_ID TARGET_HW_CCH_V6C
 
-# The 4K V3 stub before the bootloader is already accounted for by
-# FLASH_BASE (0x00001000) in CH32H417xx.py: it drives both the bootloader
-# ldscript org and FLASH_LOAD_ADDRESS.  FLASH_RESERVE_START_KB must stay 0
-# here or APP_START_ADDRESS would double-count the stub and land at
-# 0x00011000 instead of the app link address 0x00010000.
-FLASH_RESERVE_START_KB 0
+# Stub (8K) at the start of CodeFlash is reserved; the bootloader is linked
+# at 0x00002000 (FLASH_BASE + FLASH_RESERVE_START_KB), and the app starts
+# at 0x00002000 + 56K = 0x00010000.
+FLASH_RESERVE_START_KB 8
 
-# the bootloader image budget in internal CodeFlash.  write_ch32_ldscript
-# derives the app window from FLASH_BASE (0x00001000) +
-# FLASH_BOOTLOADER_MAX_KB (60 in CH32H417xx.py), so the app is linked at
-# 0x00010000 and APP_START_ADDRESS (= FLASH_LOAD_ADDRESS +
-# FLASH_BOOTLOADER_LOAD_KB) must stay consistent with that.
-FLASH_BOOTLOADER_LOAD_KB 60
-
+# bootloader budget / app offset from FLASH_LOAD_ADDRESS (8K..64K)
+FLASH_BOOTLOADER_LOAD_KB 56
+FLASH_RESERVE_END_KB 64
 APP_START_OFFSET_KB 0
 
-# internal CodeFlash, 2048KB (2MB CodeFlash part)
+# internal CodeFlash, 2048KB total
 FLASH_SIZE_KB 2048
 
-# the bootloader programs the whole CodeFlash through the ChibiOS EFL lld
+# the bootloader programs the CodeFlash through the ChibiOS EFL lld
 # (wrapped by hwdef/common/flash_ch32.c): page granularity (4K/8K) follows
-# FLASH_CFGR0.DBMODE and is detected at runtime
+# FLASH_CFGR0.DBMODE and is detected at runtime; the last 64K is reserved
 define HAL_USE_EFL TRUE
 define CH32H417_EFL_USE_EFL1 TRUE
 define CH32H417_EFL_BASE_ADDR 0x08000000
@@ -71,29 +68,6 @@ PD9 USART3_RX USART3
 PB8 SWDIO SWD
 PB9 SWCLK SWD
 
-# QSPI2 (Winbond flash, app image target). SPEED_HIGH so the pin output
-# driver is in the 50MHz class (fork PAL ALTERNATE_PUSHPULL == nibble 0xB)
-PF6  QUADSPI2_SCK QUADSPI2 SPEED_HIGH
-PF1  QUADSPI2_SCSN QUADSPI2 SPEED_HIGH
-PF2  QUADSPI2_SIO0 QUADSPI2 SPEED_HIGH
-PF9  QUADSPI2_SIO1 QUADSPI2 SPEED_HIGH
-PF10 QUADSPI2_SIO2 QUADSPI2 SPEED_HIGH
-PE15 QUADSPI2_SIO3 QUADSPI2 SPEED_HIGH
-
-# QSPI2 XIP group: the SCSXN/SIOX0..3 pins are the QSPI hardware's
-# memory-mapped (XIP) transaction set, enabled via QULDSPI_CR_SIOXEN when
-# the app window is mapped. The nibble AF values differ from the main
-# group (AF10/AF11) - each is its own per-pin AF as the datasheet says
-PC1  QUADSPI2_SCSXN QUADSPI2 SPEED_HIGH
-PC2  QUADSPI2_SIOX0 QUADSPI2 SPEED_HIGH
-PC3  QUADSPI2_SIOX1 QUADSPI2 SPEED_HIGH
-PB13 QUADSPI2_SIOX2 QUADSPI2 SPEED_HIGH
-PB14 QUADSPI2_SIOX3 QUADSPI2 SPEED_HIGH
-
-# the app-image NOR flash on QSPI2 (32Mbit => 4MB, size as power of 2 = 22)
-QSPIDEV w25q QUADSPI2 MODE3 100*MHZ 22 0
-
-
 # LEDs
 PD10 LED_ACTIVITY OUTPUT OPENDRAIN GPIO(90) HIGH # red
 PD11 LED_BOOTLOADER OUTPUT OPENDRAIN GPIO(92) HIGH # blue
@@ -102,7 +76,7 @@ define HAL_LED_ON 0
 define HAL_USE_EMPTY_STORAGE 1
 define HAL_STORAGE_SIZE 16384
 
-# no SD-card flashing on this board (app lives in external QSPI)
+# no SD-card flashing on this board (internal CodeFlash only)
 define AP_BOOTLOADER_FLASH_FROM_SD_ENABLED 0
 
 # FATFS not needed in the bootloader
