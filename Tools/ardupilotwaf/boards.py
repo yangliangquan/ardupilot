@@ -81,6 +81,11 @@ class Board:
             return cfg.srcnode.make_node(path).abspath()
         env.SRCROOT = srcpath('')
 
+        # ChibiOS RISC-V (CH32H41x) boards share one board makefile; flag it
+        # on cfg.env because the chibios tool reads it during cfg.load().
+        if getattr(self, 'riscv_chibios', False):
+            cfg.env.BOARD_CLASS_CHIBIOS_RISCV = 'riscv'
+
         self.configure_env(cfg, env)
 
         if ((getattr(cfg.options, 'enable_USB_debug', False) or
@@ -1515,6 +1520,8 @@ class chibios_riscv(chibios):
     '''
     abstract = True
     toolchain = 'riscv32-wch-elf'
+    # Boards of this class use hwdef/common/chibios_board_riscv.mk.
+    riscv_chibios = True
 
     def configure_env(self, cfg, env):
         if hasattr(self, 'hwdef'):
@@ -1600,6 +1607,12 @@ class chibios_riscv(chibios):
             '-uchThdExit',
             '-fno-common',
             '-nostartfiles',
+            # crt0 calls main() by name; with nothing taking its address the
+            # LTO IOMCU bootloader builds would otherwise drop it and fail to
+            # link.  Harmless (a no-op) for the vehicle images, which have
+            # main() referenced from the AP_HAL startup path anyway.
+            '-u',
+            'main',
             '--specs=nano.specs',
             '--specs=nosys.specs',
             '-L%s' % env.BUILDROOT,

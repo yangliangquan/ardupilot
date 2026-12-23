@@ -31,6 +31,146 @@
 // latency.
 #pragma GCC optimize("O2")
 
+#if defined(CH32H417)
+
+/*
+  CH32H41x variant.
+
+  The ADC is the F1 model (regular group, one conversion at a time, EOC
+  flag) but the vendor header names the blocks STATR/CTLR1/CTLR2/SAMPTR1/
+  SAMPTR2/RSQR1/RSQR2/RSQR3/RDATAR.
+
+  The sample is taken by polling instead of the end-of-conversion interrupt:
+  the shared ADC1_2 vector belongs to the ChibiOS ADC LLD (which the rest of
+  this firmware does not use but which is always linked in), and polling one
+  conversion from the 20Hz status update costs nothing.  That also keeps the
+  IOMCU from needing an ADC DMA channel.
+
+  The board has one servo-rail sense channel (PA2 = ADC1_IN2) and no RSSI
+  channel, so VRSSI stays at its 0xFFFF "no data" value.
+*/
+
+/* ADC channel of the servo rail sense pin (PA2 -> ADC1_IN2). */
+#ifndef IOMCU_VSERVO_ADC_CHANNEL
+#define IOMCU_VSERVO_ADC_CHANNEL 2
+#endif
+
+#define CH32_ADC_SQ1(ch)        (((uint32_t)(ch) << 0) & ADC_SQ1)
+/* longest sample time (41.5 ADC clock cycles at this part's ADCCLK) */
+#define CH32_ADC_SAMPLE_TIME    ADC_SampleTime_CyclesMode7
+/* bail out rather than hang if a conversion never completes */
+#define CH32_ADC_TIMEOUT_LOOPS  100000U
+
+static uint16_t vrssi_val = 0xFFFF;
+static uint16_t vservo_val = 0xFFFF;
+
+/* the channel currently programmed into RSQR3 */
+static uint8_t current_channel = IOMCU_VSERVO_ADC_CHANNEL;
+
+static void adc_select_channel(uint8_t chan)
+{
+    current_channel = chan;
+    ADC1->RSQR3 = CH32_ADC_SQ1(chan);
+}
+
+/*
+  initialise ADC capture
+ */
+void adc_init(void)
+{
+    RCC_HB2PeriphClockCmd(RCC_HB2Periph_ADC1, ENABLE);
+
+    ADC1->CTLR1 = 0;
+    ADC1->CTLR2 = ADC_ADON;
+
+    /* Reset calibration just to be safe.*/
+    ADC1->CTLR2 |= ADC_RSTCAL;
+    while ((ADC1->CTLR2 & ADC_RSTCAL) != 0) {
+    }
+
+    /* Calibration.*/
+    ADC1->CTLR2 |= ADC_CAL;
+    while ((ADC1->CTLR2 & ADC_CAL) != 0) {
+    }
+
+    /* capture one sample at a time: no scan, no continuous mode, no EOC
+       interrupt */
+    ADC1->CTLR1 = 0;
+    ADC1->CTLR2 |= ADC_ADON;
+    ADC1->RSQR1 = 0;
+    ADC1->RSQR2 = 0;
+    adc_select_channel(IOMCU_VSERVO_ADC_CHANNEL);
+
+    /* set the sample time for the servo rail channel */
+    if (IOMCU_VSERVO_ADC_CHANNEL < 10) {
+        ADC1->SAMPTR2 |= CH32_ADC_SAMPLE_TIME << (3 * IOMCU_VSERVO_ADC_CHANNEL);
+    } else {
+        ADC1->SAMPTR1 |= CH32_ADC_SAMPLE_TIME << (3 * (IOMCU_VSERVO_ADC_CHANNEL - 10));
+    }
+}
+
+/*
+  enable the RSSI channel (kept for protocol compatibility)
+ */
+void adc_enable_vrssi(void)
+{
+}
+
+/*
+  disable the RSSI channel (kept for protocol compatibility)
+ */
+void adc_disable_vrssi(void)
+{
+}
+
+/*
+  start another sample and read the previous one
+ */
+void adc_sample_channels()
+{
+    /* a single software-triggered conversion on the selected channel:
+       EXTTRIG must be set for SWSTART to be taken */
+    ADC1->CTLR2 |= ADC_ADON;
+    ADC1->CTLR2 |= (ADC_EXTTRIG | ADC_SWSTART);
+
+    uint32_t loops = CH32_ADC_TIMEOUT_LOOPS;
+    while ((ADC1->STATR & ADC_EOC) == 0) {
+        if (--loops == 0) {
+            return;
+        }
+    }
+
+    const uint16_t sample = (uint16_t)(ADC1->RDATAR & ADC_RDATAR_DATA);
+    ADC1->STATR &= ~(ADC_EOC | ADC_STRT);
+
+    if (current_channel == IOMCU_VSERVO_ADC_CHANNEL) {
+        vservo_val = sample;
+    } else {
+        vrssi_val = sample;
+    }
+
+    /* only the servo rail is sampled on this board */
+    adc_select_channel(IOMCU_VSERVO_ADC_CHANNEL);
+}
+
+/*
+  capture VSERVO in mV
+ */
+uint16_t adc_vservo(void)
+{
+    return vservo_val;
+}
+
+/*
+  capture VRSSI in mV
+ */
+uint16_t adc_vrssi(void)
+{
+    return vrssi_val;
+}
+
+#else // CH32H417
+
 extern "C" {
     extern void Vector88();
 }
@@ -159,6 +299,8 @@ OSAL_IRQ_HANDLER(STM32_ADC1_HANDLER) {
 
     OSAL_IRQ_EPILOGUE();
 }
+
+#endif // CH32H417
 
 #else
 #include <AP_HAL/AP_HAL.h>

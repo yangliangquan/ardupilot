@@ -76,7 +76,7 @@ define AP_MAVLINK_FAILURE_CREATION_ENABLED 0
 # hwdef/common/ch32h417_mcuconf.h (CH32H417_ST_USE_TIMER 2).
 
 # order of UARTs (and USB)
-SERIAL_ORDER OTG1 USART7 USART5 USART1 USART4 USART2
+SERIAL_ORDER OTG1 USART7 USART5 USART1 USART4 USART2 USART6
 
 # I2C buses, in external device enumeration order
 I2C_ORDER I2C1 I2C3 I2C4
@@ -122,6 +122,29 @@ PA3 USART2_RX USART2 SPEED_HIGH
 # debug serial (USART3)
 PD8 USART3_TX USART3
 PD9 USART3_RX USART3
+
+# IOMCU link (USART6).  PC10/PC11 are USART6 TX/RX on this part; the IOMCU
+# side uses the same pair for its USART6.  The IOMCU UART is not listed as a
+# user-visible serial port (IOMCU_UART hides it from the SERIALn params).
+#
+# On this port AP_HAL's ChibiOS::UARTDriver only wraps a ChibiOS SerialDriver
+# (SDx), so the unit has to be compiled as a SERIAL unit; UARTD6 must stay
+# off (the two LLDs would both define USART6_IRQHandler).
+PC10 USART6_TX USART6 SPEED_HIGH
+PC11 USART6_RX USART6 SPEED_HIGH
+
+define CH32H417_SERIAL_USE_USART6 TRUE
+define CH32H417_UART_USE_USART6 FALSE
+
+IOMCU_UART USART6
+ROMFS io_firmware.bin Tools/IO_Firmware/iofirmware_ch32h415.bin
+# The IOMCU application window is CodeFlash end minus the application start
+# (0x10000), i.e. 917504 bytes.  This must match HAL_IOMCU_APP_SIZE_MAX in
+# the IOMCU hwdef and APP_SIZE in its bootloader, or the CRC check
+# re-uploads the firmware on every boot.
+define AP_IOMCU_FW_FLASH_SIZE (960*1024 - 0x10000)
+define AP_IOMCU_BOOTLOADER_BAUDRATE 2000000
+define AP_IOMCU_CHIBIOS_BOOTLOADER 1
 
 # ADC
 PA1 BATT_CURRENT_SENS ADC1 SCALE(1)

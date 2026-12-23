@@ -9,9 +9,16 @@
 #include <AP_HAL_ChibiOS/hwdef/common/flash.h>
 #include "protocol.h"
 
+/*
+  The F100/F103 loader lives in this file; the CH32H415 one is in
+  bootloader_ch32.cpp.  Both are built from this directory, so guard each
+  one by MCU instead of a #error that would fire for the other part.
+*/
 #if !defined(STM32F100xB) && !defined(STM32F103xB)
-#error This bootloader is only for the medium-density F100/F103 IOMCUs
-#endif
+
+/* nothing to build for this MCU from this translation unit */
+
+#else
 
 namespace IOMCU_BL
 {
@@ -135,3 +142,5 @@ extern "C" int main(void)
         palWriteLine(HAL_GPIO_PIN_LED_BOOTLOADER, led_on);
     }
 }
+
+#endif // STM32F100xB / STM32F103xB

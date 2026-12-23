@@ -77,3 +77,10 @@ run_program(["./waf", "configure", "--board", 'CubeRedSecondary-IO'])
 run_program(["./waf", "clean"])
 run_program(["./waf", "iofirmware"])
 shutil.copy('build/CubeRedSecondary-IO/bin/iofirmware.bin', 'Tools/IO_Firmware/iofirmware_cubered.bin')
+
+# CH32H415 IOMCU (RISC-V).  This board has no IMU heater, so the build
+# produces the single iofirmware image rather than the low/high-polh pair.
+run_program(["./waf", "configure", "--board", 'ch32h415-iomcu'])
+run_program(["./waf", "clean"])
+run_program(["./waf", "iofirmware"])
+shutil.copy('build/ch32h415-iomcu/bin/iofirmware_lowpolh.bin', 'Tools/IO_Firmware/iofirmware_ch32h415.bin')

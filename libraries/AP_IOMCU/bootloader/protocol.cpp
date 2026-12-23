@@ -65,7 +65,7 @@ bool Protocol::command(uint8_t opcode)
         }
         // Discard the previous upload even when a second erase fails.
         address = APP_SIZE;
-        first_word = ERASED;
+        first_word = ERASED_WORD;
         crc_requested = false;
         if (!erase_application()) {
             goto failed;
@@ -90,8 +90,14 @@ bool Protocol::command(uint8_t opcode)
         }
         crc_requested = false;
         if (address == 0) {
+            /*
+              Hold back the first word so a truncated upload is not bootable
+              (same scheme as the F1 loader).  The placeholder has to be the
+              part's erased pattern: CH32 CodeFlash reads back 0xe339e339 and
+              writing 0xffffffff there would leave a plausible-looking word.
+            */
             first_word = data[0];
-            data[0] = ERASED;
+            data[0] = ERASED_WORD;
         }
         for (int i = 0; i < arg / 4; i++) {
             if (!write_word(address, data[i])) {
@@ -107,7 +113,17 @@ bool Protocol::command(uint8_t opcode)
         }
         uint32_t crc = 0;
         for (uint32_t offset = 0; offset < APP_SIZE; offset += 4) {
-            uint32_t word = offset == 0 && first_word != ERASED ? first_word : read_word(offset);
+            uint32_t word = offset == 0 && first_word != ERASED_WORD ? first_word : read_word(offset);
+#if defined(CH32H417)
+            /*
+              The FMU computes the expected CRC over the firmware padded with
+              0xff, but erased CH32 CodeFlash reads back as 0xe339e339.  Report
+              erased words as 0xffffffff so both sides hash the same bytes.
+            */
+            if (word == ERASED_WORD) {
+                word = 0xffffffffU;
+            }
+#endif
             for (uint8_t byte = 0; byte < 4; byte++) {
                 crc ^= word & 0xff;
                 word >>= 8;
@@ -125,14 +141,14 @@ bool Protocol::command(uint8_t opcode)
         if (receive(1000) != EOC) {
             goto invalid;
         }
-        if (first_word != ERASED) {
+        if (first_word != ERASED_WORD) {
             if (!synced || !crc_requested || address < 8) {
                 goto invalid;
             }
             if (!write_word(0, first_word)) {
                 goto failed;
             }
-            first_word = ERASED;
+            first_word = ERASED_WORD;
         }
         reply(OK);
         return true;
@@ -154,7 +170,7 @@ invalid:
 failed:
     // A failed upload needs a new erase before it can be retried.
     address = APP_SIZE;
-    first_word = ERASED;
+    first_word = ERASED_WORD;
     crc_requested = false;
     reply(FAILED);
     return false;

@@ -1,0 +1,254 @@
+# hw definition file for processing by chibios_hwdef.py
+#
+# IOMCU firmware for the CH32H415 (QingKe V5F RISC-V) IO co-processor.
+#
+# This is the "iofirmware" half of the same protocol the F100/F103 IOMCUs
+# run: it talks to the FMU over USART7 and produces the 8 servo outputs
+# from TIM8/TIM4/TIM5, so libraries/AP_IOMCU/iofirmware/ is used unchanged.
+# What differs from hwdef/iomcu/hwdef.inc is the MCU, the pin map and the
+# fact that this part has DMA on the FMU link.
+#
+# Pin map (from the board schematic):
+#   TIM8 PC6/PC7/PC8/PC9  IO_CH1..4
+#   TIM4 PB6/PB7          IO_CH5..6
+#   TIM5 PC1/PC2          IO_CH7..8
+#   USART3 PC11/PC10      SBUS_IN / SBUS_OUT
+#   USART7 PB13/PB12      RX_FROM_FMU / TX_TO_FMU
+#   USART1 PA10/PA9       SPEKTRUM_IN / BASE_DEBUG_TX
+#   GPIO   PF13           SAFETY_SWITCH_LED (also the ProfiLED bit-bang pin)
+#   GPIO   PF5            SPEKTRUM_PWR_EN
+#   GPIO   PE0            SAFETY_SWITCH
+#   GPIO   PE14/PE15      LED1 / LED2
+#   ADC    PA2            VDD_SERVO_SENSE
+#   DAC    PA4            RC_OUT_ANA1 (reserved, not driven)
+
+MCU CH32H415xx CH32H415xx
+
+# crystal frequency
+OSCILLATOR_HZ 25000000
+
+# actual PLL output from the shared ch32h417_mcuconf.h clock tree:
+# SYSCLK = 25MHz * 24 / 2 = 300MHz, HCLK = SYSCLK / 1 / 2 = 150MHz.
+# Without this the static_assert in system.cpp compares the MCU description's
+# EXPECTED_CLOCK (400MHz) against the configured clock and fails.
+MCU_CLOCKRATE_MHZ 300
+
+# board ID. See Tools/AP_Bootloader/board_types.txt
+# The IO protocol identifies itself by the legacy PX4IO board id (10, see
+# libraries/AP_IOMCU/bootloader/protocol.cpp), while this APJ id only has
+# to stay unique among the firmware images we produce.
+APJ_BOARD_ID AP_HW_IOMCU_H415
+
+define IOMCU_FW TRUE
+IOMCU_FW 1
+
+# This is not a flight controller: no USB, no file system, no parameters.
+# CodeFlash is 960K, which is far more than the IOMCU needs; the loader
+# budget below leaves the whole application window contiguous.
+FLASH_SIZE_KB 960
+FLASH_RESERVE_START_KB 0
+
+define HAL_USE_EMPTY_STORAGE 1
+define HAL_STORAGE_SIZE 16384
+
+# ---- FMU link -------------------------------------------------------------
+# USART7 is the only unit given to the UART driver (DMA, no ChibiOS serial
+# layer) because libraries/AP_IOMCU/iofirmware/iofirmware.cpp drives it
+# through the ChibiOS UART API and installs its own ISR to handle the
+# framed packets with the IDLE interrupt.
+#
+# PB12/PB13: the datasheet pin mux table gives PB12 = USART7_RX and
+# PB13 = USART7_TX.  The schematic labels them TX_TO_IO / RX_FROM_IO from
+# the *FMU* point of view (TX_TO_IO feeds the IO's receiver, RX_FROM_IO
+# carries the IO's transmitter), so the two agree: the IO receives on PB12
+# and transmits on PB13.
+PB12 USART7_RX USART7 SPEED_VERYLOW
+PB13 USART7_TX USART7 SPEED_VERYLOW
+
+SERIAL_ORDER EMPTY
+
+define HAL_USE_UART TRUE
+define CH32H417_UART_USE_USART7 TRUE
+define CH32H417_SERIAL_USE_USART7 FALSE
+define HAL_IO_FMU_COMMS UARTD7
+
+# No shared-DMA arbitration on this board: the FMU link owns its two DMA
+# channels for its whole lifetime and there is no DShot to compete with it,
+# so skip the locking machinery in iofirmware.cpp.
+define AP_HAL_SHARED_DMA_ENABLED 0
+
+# ---- servo outputs --------------------------------------------------------
+# Timer mapping per schematic.  TIM8 is the advanced timer on this part, so
+# the pins are its CHx and the PWM driver uses the 16-bit channels 1..4.
+PC6 TIM8_CH1 TIM8 PWM(1) GPIO(101)
+PC7 TIM8_CH2 TIM8 PWM(2) GPIO(102)
+PC8 TIM8_CH3 TIM8 PWM(3) GPIO(103)
+PC9 TIM8_CH4 TIM8 PWM(4) GPIO(104)
+PB6 TIM4_CH1 TIM4 PWM(5) GPIO(105)
+PB7 TIM4_CH2 TIM4 PWM(6) GPIO(106)
+PC1 TIM5_CH1 TIM5 PWM(7) GPIO(107)
+PC2 TIM5_CH2 TIM5 PWM(8) GPIO(108)
+
+define CH32H417_PWM_USE_TIM8 TRUE
+define CH32H417_PWM_USE_TIM4 TRUE
+define CH32H417_PWM_USE_TIM5 TRUE
+# The system tick runs on a 32-bit timer; see ch32h417_mcuconf.h
+define CH32H417_PWM_USE_TIM1 FALSE
+define CH32H417_PWM_USE_TIM2 FALSE
+define CH32H417_PWM_USE_TIM3 FALSE
+
+# Only the IOMCU's own clocks are needed
+define CH32H417_GPT_USE_TIM7 FALSE
+define CH32H417_GPT_USE_TIM8 FALSE
+define CH32H417_ICU_USE_TIM3 FALSE
+define CH32H417_SDC_USE_SDIO FALSE
+define CH32H417_SDC_USE_SDMMC FALSE
+define CH32H417_SPI_USE_SPI1 FALSE
+define CH32H417_SPI_USE_SPI2 FALSE
+define CH32H417_SPI_USE_SPI3 FALSE
+define CH32H417_SPI_USE_SPI4 FALSE
+define CH32H417_I2C_USE_I2C1 FALSE
+define CH32H417_I2C_USE_I2C2 FALSE
+define CH32H417_I2C_USE_I2C3 FALSE
+define CH32H417_I2C_USE_I2C4 FALSE
+define CH32H417_CAN_USE_CAN1 FALSE
+define CH32H417_CAN_USE_CAN2 FALSE
+define CH32H417_CAN_USE_CAN3 FALSE
+define CH32H417_WSPI_USE_QSPI1 FALSE
+define CH32H417_WSPI_USE_QSPI2 FALSE
+define CH32H417_USB_USE_USBFS FALSE
+define CH32H417_EFL_USE_EFL1 FALSE
+
+define HAL_DSHOT_ENABLED 0
+define HAL_SERIALLED_ENABLED 0
+
+# ---- SBUS / DSM serial ----------------------------------------------------
+# USART3: SBUS in and out share the one wire pair through the S.BUS
+# transceiver, exactly like the F1 IOMCU.  USART1 carries the DSM/SPEKTRUM
+# input (its TX side is the base-board debug UART).
+#
+# Library note: on the F1 IOMCU both of these are ChibiOS SerialDriver
+# instances (SD3/SD1), driven by rc.cpp through sdStart()/chnReadTimeout().
+# Keep that mapping so rc.cpp needs no change:
+#   USART3 -> SD3 (SBUS in/out)
+#   USART1 -> SD1 (DSM in, debug TX)
+PC11 USART3_RX USART3
+PC10 USART3_TX USART3
+
+PA10 USART1_RX USART1 SPEED_HIGH
+PA9  USART1_TX USART1 SPEED_HIGH
+
+# PB4 on the F1 board gated the SBUS output buffer; this board has no such
+# enable, so HAL_GPIO_PIN_SBUS_OUT_EN is deliberately not defined.
+define HAL_USE_SERIAL TRUE
+define CH32H417_SERIAL_USE_USART1 TRUE
+define CH32H417_SERIAL_USE_USART3 TRUE
+define CH32H417_SERIAL_USE_USART2 FALSE
+define CH32H417_SERIAL_USE_USART4 FALSE
+define CH32H417_SERIAL_USE_USART5 FALSE
+define CH32H417_SERIAL_USE_USART6 FALSE
+define CH32H417_SERIAL_USE_USART8 FALSE
+
+define HAL_IOMCU_DSM_SERIAL_DRIVER SD1
+define HAL_IOMCU_RCIN_SERIAL_DRIVER SD3
+define HAL_IOMCU_SBUS_OUT_SERIAL_DRIVER SD3
+define HAL_IOMCU_SEPARATE_SBUS_OUT_RCIN 0
+
+# PB6/PB7 are the servo outputs here (not I2C) and PB12/PB13 are USART7, so
+# no I2C alt function is emitted for them.
+#
+# IOMCU_DEBUG is used only to enable the optional serial debug prints in
+# iofirmware.cpp (DEBUG_ENABLED is 0), so it just names the DSM port.
+define IOMCU_DEBUG SD1
+
+# ---- safety switch and LEDs ----------------------------------------------
+# PE0 is the safety button (active high, pressed = release), PF13 drives the
+# safety LED.  PF13 is also the ProfiLED output on some IOMCUs; the led
+# driver in iofirmware.cpp uses HAL_GPIO_PIN_SAFETY_INPUT/_LED, so keep the
+# names and do not add a separate SAFETY_LED line.
+PE0  SAFETY_INPUT INPUT FLOATING
+PF13 SAFETY_LED OUTPUT LOW OPENDRAIN
+
+# Amber (status) and blue (heartbeat) LEDs.  iofirmware.cpp drives an amber
+# LED through HAL_GPIO_PIN_AMBER_LED and the heater either through
+# HAL_GPIO_PIN_HEATER or, when there is no heater, uses BLUE_TOGGLE() as a
+# heartbeat.  This board has two plain LEDs (PE14/PE15) and no heater, so
+# map the amber LED to LED2 and the heartbeat/heater line to LED1.  Both
+# HAL_GPIO_PIN_* macros are generated from these labels.
+PE14 AMBER_LED OUTPUT LOW OPENDRAIN
+PE15 HEATER OUTPUT LOW OPENDRAIN
+
+# ---- Spektrum power -------------------------------------------------------
+PF5 SPEKTRUM_PWR_EN OUTPUT HIGH GPIO(73)
+define HAL_GPIO_SPEKTRUM_PWR 73
+define HAL_SPEKTRUM_PWR_ENABLED 1
+
+# The DSM input pin doubles as the Spektrum output line (bidirectional
+# single-wire telemetry), like the F1 boards.
+define HAL_GPIO_PIN_SPEKTRUM_OUT PAL_LINE(GPIOA,10U)
+
+# ---- analog ---------------------------------------------------------------
+PA2 VDD_SERVO_SENSE ADC1
+define HAL_USE_ADC TRUE
+define CH32H417_ADC_USE_ADC1 TRUE
+
+# The IOMCU samples the servo rail itself in analog.cpp (HAL_DISABLE_ADC_DRIVER):
+# one software-triggered conversion, polled, no DMA and no EOC interrupt.
+# The ADC LLD still has to be built (it owns the shared ADC1_2 vector), and
+# it needs a unit enabled, so ADC1 is left assigned even though nothing here
+# starts an ADCDriver.
+define HAL_DISABLE_ADC_DRIVER TRUE
+
+# ---- memory / process sizing ---------------------------------------------
+# iofirmware runs one main thread plus the ChibiOS idle/IRQ contexts and
+# uses no heap, so these are much smaller than a flight-controller board.
+MAIN_STACK 0x800
+PROCESS_STACK 0x1000
+
+define SERIAL_BUFFERS_SIZE 32
+define HAL_USE_EMPTY_IO TRUE
+define PORT_INT_REQUIRED_STACK 64
+
+define HAL_NO_TIMER_THREAD
+define HAL_NO_RCOUT_THREAD
+
+define HAL_NO_FLASH_SUPPORT TRUE
+define AP_HAL_UARTDRIVER_ENABLED 0
+define HAL_LOGGING_ENABLED 0
+define HAL_ENABLE_SAVE_PERSISTENT_PARAMS 0
+
+# The fault-save path reads STM32's SCB->ICSR, which does not exist on the
+# QingKe core, and the IOMCU has no persistent parameter area to save into.
+define AP_WATCHDOG_SAVE_FAULT_ENABLED 0
+
+# __FPU_PRESENT is set for the whole chip in hwdef/common/ch32_stm32_compat.h.
+
+# ---- RC protocol support in the IOMCU ------------------------------------
+define AP_RCPROTOCOL_BACKEND_DEFAULT_ENABLED 0
+define AP_RCPROTOCOL_PPMSUM_ENABLED 1
+define AP_RCPROTOCOL_IBUS_ENABLED 1
+define AP_RCPROTOCOL_SBUS_ENABLED 1
+define AP_RCPROTOCOL_DSM_ENABLED 1
+define AP_RCPROTOCOL_SUMD_ENABLED 1
+define AP_RCPROTOCOL_SRXL_ENABLED 1
+define AP_RCPROTOCOL_ST24_ENABLED 1
+define AP_RCPROTOCOL_FPORT_ENABLED 1
+
+define AP_BOOTLOADER_FLASHING_ENABLED 0
+define AP_FASTBOOT_ENABLED 0
+
+# firmware image CRC location for the FMU's protocol.
+#
+# calculate_fw_crc() hashes this window, the FMU pads its copy of the image
+# to the same size before comparing, and the bootloader's APP_SIZE (reported
+# through GET_DEVICE / INFO_FLASH_SIZE) is the same value.  Keeping all three
+# equal is what stops the FMU from re-uploading the IO firmware on every boot.
+#
+# The window is "CodeFlash end minus application start", not "CodeFlash minus
+# bootloader": those differ by exactly the 4K V3F stub at the bottom of flash
+# (application starts at 0x10000), and using the latter reads 4K past the end
+# of CodeFlash.
+define HAL_IOMCU_APP_SIZE_MAX (960*1024 - 0x10000)
+define HAL_IOMCU_APP_LOAD_ADDRESS 0x00010000
+
+AUTOBUILD_TARGETS iofirmware

@@ -43,6 +43,12 @@ extern const AP_HAL::HAL& hal;
 #define HAL_IOMCU_SEPARATE_SBUS_OUT_RCIN 0
 #endif
 
+#if defined(CH32H417)
+/* CH32 names the stop-bit field CTLR2 STOP[1:0]; bit 1 selects two stop
+   bits, same encoding the STM32 F1 serial LLD uses. */
+#define USART_CR2_STOP_1 USART_CTLR2_STOP_1
+#endif
+
 // usart3 is for SBUS input and output
 static const SerialConfig sbus_cfg = {
     100000,   // speed

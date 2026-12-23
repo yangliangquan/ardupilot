@@ -113,9 +113,19 @@
  * stm32_dma.h); the WCH DMAv1 LLD provides the identical operations under
  * the ch32Dma* prefix.  The ISR callback type has the same signature
  * (void (*)(void *p, uint32_t flags)) on both ports.
+ *
+ * dmaStreamAllocI must pass the requested channel id straight through: the
+ * id comes from hwdef (dma_resolver.py) and is what AP_HAL's Shared_DMA
+ * uses to arbitrate contended channels, so dropping it and always allocating
+ * "any" would both ignore the hwdef assignment and defeat the sharing locks.
+ * ch32DmaStreamAllocI() pins the channel when the id is a concrete 0..15 and
+ * only scans the free pool for CH32_DMA_STREAM_ID_ANY.  Callers that can
+ * work with any channel (UARTDriver, RCOutput) already request their hwdef
+ * channel first and fall back to CH32_DMA_STREAM_ID_ANY explicitly; the
+ * peripheral LLDs request their assigned channel and fail if it is taken.
  */
 #define dmaStreamAllocI(_id, _prio, _func, _arg)                            \
-        ch32DmaStreamAllocI(CH32_DMA_STREAM_ID_ANY, _prio, _func, _arg)
+        ch32DmaStreamAllocI(_id, _prio, _func, _arg)
 #define dmaStreamFreeI ch32DmaStreamFreeI
 #define dmaStreamSetPeripheral ch32DmaStreamSetPeripheral
 #define dmaStreamSetMemory0 ch32DmaStreamSetMemory0
@@ -411,6 +421,33 @@
    of the STM32 bit layout), so the DMEIE term in UARTDriver's DMA mode
    compiles away to nothing instead of being an undefined name. */
 #define STM32_DMA_CR_DMEIE 0U
+
+/*
+ * SPI DMA channel ids.
+ *
+ * The WCH SPI LLD asks for its channels as CH32_SPIx_RX_DMA_STREAM /
+ * CH32_SPIx_TX_DMA_STREAM, but dma_resolver.py emits the assigned channels
+ * under the STM32-style names STM32_SPI_SPIx_RX_DMA_STREAM /
+ * STM32_SPI_SPIx_TX_DMA_STREAM (that is what the SPIx DMA_STREAMS line in
+ * hwdef.h references).  Bridge the two so the LLD keeps its own naming and
+ * still gets the hwdef assignment.
+ *
+ * The mapping has to be unconditional: this header is included near the top
+ * of hwdef.h, before the DMA stream lines are emitted, so an #if defined()
+ * guard here would always be false.  That is safe because these are object-
+ * like macros - STM32_SPI_SPIx_* is resolved where CH32_SPIx_* is used, by
+ * which point hwdef.h has defined it.  Each LLD branch that uses one is
+ * itself inside "#if CH32H417_SPI_USE_SPIx", so buses the board does not
+ * have never expand the name.
+ */
+#define CH32_SPI1_RX_DMA_STREAM STM32_SPI_SPI1_RX_DMA_STREAM
+#define CH32_SPI1_TX_DMA_STREAM STM32_SPI_SPI1_TX_DMA_STREAM
+#define CH32_SPI2_RX_DMA_STREAM STM32_SPI_SPI2_RX_DMA_STREAM
+#define CH32_SPI2_TX_DMA_STREAM STM32_SPI_SPI2_TX_DMA_STREAM
+#define CH32_SPI3_RX_DMA_STREAM STM32_SPI_SPI3_RX_DMA_STREAM
+#define CH32_SPI3_TX_DMA_STREAM STM32_SPI_SPI3_TX_DMA_STREAM
+#define CH32_SPI4_RX_DMA_STREAM STM32_SPI_SPI4_RX_DMA_STREAM
+#define CH32_SPI4_TX_DMA_STREAM STM32_SPI_SPI4_TX_DMA_STREAM
 
 /*
  * DSP/FFT bridge: CMSIS-DSP (arm_math.h) names -> NMSIS (riscv_math.h) names.

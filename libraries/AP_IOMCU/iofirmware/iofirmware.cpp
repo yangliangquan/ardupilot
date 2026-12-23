@@ -34,6 +34,36 @@
 
 extern const AP_HAL::HAL &hal;
 
+#if defined(CH32H417)
+/*
+ * CH32 USART register-name aliases for the STM32-style member and bit
+ * accesses in this file.  The CH32H41x USART is the F1 register model: the
+ * vendor header names the blocks CTLR1/CTLR2/CTLR3/STATR/DATAR and the bits
+ * USART_CTLRx_* / USART_STATR_*, with the identical bit layout (CH32H417RM
+ * 19.11).  Everything here is file-local and #undef'd at the end.
+ *
+ * This mirrors what UARTDriver.cpp and RCOutput.cpp do for the same reason:
+ * the port keeps AP_HAL sources readable with CMSIS names and confines the
+ * CH32 spelling to one block per file, instead of growing the shared
+ * compatibility header with every name any file happens to touch.
+ */
+#define CR1 CTLR1
+#define CR2 CTLR2
+#define CR3 CTLR3
+#define SR  STATR
+#define DR  DATAR
+#define USART_CR1_TCIE  USART_CTLR1_TCIE
+#define USART_CR1_SBK   USART_CTLR1_SBK
+#define USART_CR2_STOP_1 USART_CTLR2_STOP_1
+#define USART_SR_LBD    USART_STATR_LBD
+#define USART_SR_ORE    USART_STATR_ORE
+#define USART_SR_NE     USART_STATR_NE
+#define USART_SR_FE     USART_STATR_FE
+#define USART_SR_PE     USART_STATR_PE
+#define USART_SR_TC     USART_STATR_TC
+#define USART_SR_IDLE   USART_STATR_IDLE
+#endif // CH32H417
+
 // we build this file with optimisation to lower the interrupt
 // latency. This helps reduce the chance of losing an RC input byte
 // due to missing a UART interrupt
@@ -399,6 +429,12 @@ void AP_IOMCU_FW::init()
     // old NuttX based firmwares
     config.protocol_version = IOMCU_PROTOCOL_VERSION;
     config.protocol_version2 = IOMCU_PROTOCOL_VERSION2;
+#if defined(CH32H417)
+    /* The part id lives in the electronic-signature window (the same word
+       the vendor DBGMCU driver reads); there is no SCB->CPUID on RISC-V. */
+    config.mcuid = DBGMCU_GetCHIPID();
+    config.cpuid = config.mcuid;
+#else
     config.mcuid = (*(uint32_t *)DBGMCU_BASE);
 #if defined(STM32F103xB) || defined(STM32F103x8)
     if (config.mcuid == 0) {
@@ -407,6 +443,7 @@ void AP_IOMCU_FW::init()
     }
 #endif
     config.cpuid = SCB->CPUID;
+#endif
 
     thread_ctx = chThdGetSelfX();
 
@@ -1191,6 +1228,14 @@ void AP_IOMCU_FW::calculate_fw_crc(void)
 
     for (unsigned p = 0; p < HAL_IOMCU_APP_SIZE_MAX; p += 4) {
         uint32_t bytes = *(uint32_t *)(p + HAL_IOMCU_APP_LOAD_ADDRESS);
+#if defined(CH32H417)
+        /* Erased CH32 CodeFlash reads back as 0xe339e339 while the FMU
+           computes the expected CRC over a 0xff-padded image, so report
+           erased words as 0xffffffff to keep both sides in agreement. */
+        if (bytes == 0xe339e339U) {
+            bytes = 0xffffffffU;
+        }
+#endif
         sum = crc32_small(sum, (const uint8_t *)&bytes, sizeof(bytes));
     }
 

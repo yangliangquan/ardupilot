@@ -625,9 +625,15 @@ def configure(cfg):
 
     mk_custom = srcpath('libraries/AP_HAL_ChibiOS/hwdef/%s/chibios_board.mk' % env.BOARD)
     mk_common = srcpath('libraries/AP_HAL_ChibiOS/hwdef/common/chibios_board.mk')
+    mk_riscv = srcpath('libraries/AP_HAL_ChibiOS/hwdef/common/chibios_board_riscv.mk')
     # see if there is a board specific make file
     if os.path.exists(mk_custom):
         env.BOARD_MK = mk_custom
+    elif env.BOARD_CLASS_CHIBIOS_RISCV == 'riscv':
+        # RISC-V (CH32H41x) boards all share one makefile: they use the same
+        # ChibiOS submodule, startup pair and linker rules, so the only thing
+        # that varies per board is hwdef.dat (already handled above).
+        env.BOARD_MK = mk_riscv
     else:
         env.BOARD_MK = mk_common
 

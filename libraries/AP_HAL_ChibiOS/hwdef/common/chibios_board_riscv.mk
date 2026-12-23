@@ -1,14 +1,16 @@
 ##############################################################################
-# Board makefile for the CH32H417 (QingKe V5F, RISC-V) CCHv6c board.
+# Board makefile for the CH32H41x (QingKe V5F, RISC-V) family.
 #
-# This file is picked up by Tools/ardupilotwaf/chibios.py in preference to
-# hwdef/common/chibios_board.mk.  It only pulls in the ChibiOS sources from
-# the adapt-417 submodule and the ArduPilot HAL common sources; the actual
-# compile/link rules live in hwdef/common/chibios_common_riscv.mk.
+# Shared by every RISC-V board in this HAL (CCHv6c is CH32H417, the IOMCU is
+# CH32H415): they all use the same adapt-417 ChibiOS submodule, the same
+# startup/linker pair and the same AP_HAL common sources, so a per-board copy
+# would only differ in the (unused) comments below.
 #
-# NOTE(CH32): the hwdef/common/*.c files below were written for STM32.  Their
-# CH32-specific register handling is the remaining HAL porting work; the
-# build is expected to be completed incrementally on the Linux build host.
+# Tools/ardupilotwaf/chibios.py picks hwdef/<board>/chibios_board.mk when the
+# board has one.  chibios_hwdef.py therefore copies this file into the build
+# directory as <board>/chibios_board.mk for every ARCH=riscv board, which is
+# what lets the generic build path find it without a stub per board.  The
+# actual compile/link rules live in hwdef/common/chibios_common_riscv.mk.
 #
 ##############################################################################
 # Build global options

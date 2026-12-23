@@ -1,0 +1,109 @@
+# hw definition file for processing by chibios_hwdef.py
+#
+# Bootloader for the CH32H415 IOMCU.
+#
+# Mirrors hwdef/iomcu/hwdef-bl.dat: a small image at the bottom of the
+# internal CodeFlash that speaks the same serial protocol as the flight
+# IOMCU firmware and programs the application through it.  The application
+# window follows the MCU description (FLASH_BASE + FLASH_BOOTLOADER_MAX_KB
+# = 0x00001000 + 60K = 0x00010000), so the two never drift apart.
+
+MCU CH32H415xx CH32H415xx
+
+# crystal frequency
+OSCILLATOR_HZ 25000000
+
+env IOMCU_BOOTLOADER 1
+define AP_IOMCU_BOOTLOADER 1
+
+APJ_BOARD_ID AP_HW_IOMCU_H415
+
+# V3F owns 0x00000000..0x0000FFFF, this image starts at 0x00001000.  The
+# MCU description already accounts for that, so no extra reservation.
+FLASH_RESERVE_START_KB 0
+FLASH_BOOTLOADER_LOAD_KB 60
+
+# internal CodeFlash, 960K
+FLASH_SIZE_KB 960
+
+MCU_CLOCKRATE_MHZ 400
+OSCILLATOR_HZ 25000000
+
+# Only the FMU link is needed; the bootloader talks to the FMU over it and
+# has no other device to drive.
+PB12 USART7_RX USART7 SPEED_VERYLOW
+PB13 USART7_TX USART7 SPEED_VERYLOW
+
+SERIAL_ORDER USART7
+
+define HAL_USE_SERIAL TRUE
+define CH32H417_SERIAL_USE_USART7 TRUE
+define CH32H417_SERIAL_USE_USART1 FALSE
+define CH32H417_SERIAL_USE_USART2 FALSE
+define CH32H417_SERIAL_USE_USART3 FALSE
+define CH32H417_SERIAL_USE_USART4 FALSE
+define CH32H417_SERIAL_USE_USART5 FALSE
+define CH32H417_SERIAL_USE_USART6 FALSE
+define CH32H417_SERIAL_USE_USART8 FALSE
+define HAL_USE_UART FALSE
+
+define BOOTLOADER_DEBUG SD7
+
+# Safety button: holding it at boot keeps the loader in recovery mode
+PE0 SAFETY_INPUT INPUT FLOATING
+# LED1 as the bootloader heartbeat
+PE15 LED_BOOTLOADER OUTPUT LOW
+
+# no flight-controller peripherals
+define CH32H417_PWM_USE_TIM1 FALSE
+define CH32H417_PWM_USE_TIM2 FALSE
+define CH32H417_PWM_USE_TIM3 FALSE
+define CH32H417_PWM_USE_TIM4 FALSE
+define CH32H417_PWM_USE_TIM5 FALSE
+define CH32H417_PWM_USE_TIM8 FALSE
+define CH32H417_SDC_USE_SDIO FALSE
+define CH32H417_SDC_USE_SDMMC FALSE
+define CH32H417_SPI_USE_SPI1 FALSE
+define CH32H417_SPI_USE_SPI2 FALSE
+define CH32H417_SPI_USE_SPI3 FALSE
+define CH32H417_SPI_USE_SPI4 FALSE
+define CH32H417_I2C_USE_I2C1 FALSE
+define CH32H417_I2C_USE_I2C2 FALSE
+define CH32H417_I2C_USE_I2C3 FALSE
+define CH32H417_I2C_USE_I2C4 FALSE
+define CH32H417_CAN_USE_CAN1 FALSE
+define CH32H417_CAN_USE_CAN2 FALSE
+define CH32H417_CAN_USE_CAN3 FALSE
+define CH32H417_WSPI_USE_QSPI1 FALSE
+define CH32H417_WSPI_USE_QSPI2 FALSE
+define CH32H417_USB_USE_USBFS FALSE
+define CH32H417_ADC_USE_ADC1 FALSE
+define CH32H417_RTC_USE_RTC1 FALSE
+
+# The loader programs the internal CodeFlash through the ChibiOS EFL lld
+# (wrapped by hwdef/common/flash_ch32.c).  Page size (4K/8K) follows
+# FLASH_CFGR0.DBMODE and is detected at runtime.
+define HAL_USE_EFL TRUE
+define CH32H417_EFL_USE_EFL1 TRUE
+define CH32H417_EFL_BASE_ADDR 0x08000000
+define CH32H417_EFL_SIZE (960U * 1024U)
+
+define HAL_USE_EMPTY_STORAGE 1
+define HAL_STORAGE_SIZE 16384
+
+define CH_CFG_ST_FREQUENCY 1000
+define CH_CFG_ST_TIMEDELTA 0
+define CH_DBG_ENABLE_STACK_CHECK FALSE
+define CH_CFG_NO_IDLE_THREAD TRUE
+define CH_CFG_USE_HEAP FALSE
+define CH_CFG_USE_MEMCORE FALSE
+define CH_CFG_USE_DYNAMIC FALSE
+define CH_CFG_USE_REGISTRY FALSE
+define CH_CFG_USE_TM FALSE
+define CH_CFG_USE_WAITEXIT FALSE
+define CH_CFG_USE_EVENTS FALSE
+define CH_CFG_USE_EVENTS_TIMEOUT FALSE
+define DMA_RESERVE_SIZE 0
+
+MAIN_STACK 0x400
+PROCESS_STACK 0x800
