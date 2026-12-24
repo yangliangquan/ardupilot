@@ -928,11 +928,6 @@ void UARTDriver::write_pending_bytes_DMA(uint32_t n)
     if (!dma_handle) {
         return;
     }
-    // The TX stream may have failed to allocate (Shared_DMA co-holder with
-    // a permanent allocation); never dereference a null descriptor.
-    if (txdma == nullptr) {
-        return;
-    }
 
     while (n > 0) {
         if (flow_control_enabled(_flow_control) &&
@@ -961,6 +956,14 @@ void UARTDriver::write_pending_bytes_DMA(uint32_t n)
         }
 
         dma_handle->lock(); // we have our own thread so grab the lock
+
+        // dma_tx_allocate() is called from lock(), so txdma is only valid
+        // after taking the lock.  If allocation failed the callback clears
+        // tx_dma_enabled, so drop the lock and fall back to NODMA next tick.
+        if (txdma == nullptr) {
+            dma_handle->unlock(false);
+            return;
+        }
 
         chEvtGetAndClearEvents(EVT_TRANSMIT_DMA_COMPLETE);
 
