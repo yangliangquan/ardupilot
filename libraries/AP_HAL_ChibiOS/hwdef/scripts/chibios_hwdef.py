@@ -2753,18 +2753,6 @@ Please run: Tools/scripts/build_bootloaders.py %s
 
 ''')
 
-        if self.get_mcu_config('ARCH', False) == 'riscv':
-            # The STM32-name compatibility layer (types, CMSIS bit names,
-            # DMA/TIM API names) lives in a checked-in header rather than
-            # being emitted inline here: hwdef.h is only generated at
-            # configure time, so inline macros silently went stale whenever
-            # this script was edited and ./waf configure was not re-run.
-            # hwdef/common/ch32_stm32_compat.h is on the include path of
-            # every translation unit (hwdef/common is, for chconf.h).
-            f.write('''
-#include "ch32_stm32_compat.h"
-''')
-
         if self.signed_fw:
             f.write('''
 #define AP_SIGNED_FIRMWARE 1
@@ -2970,6 +2958,18 @@ Please run: Tools/scripts/build_bootloaders.py %s
         self.add_bootloader_defaults(f)
         self.add_iomcu_firmware_defaults(f)
         self.add_normal_firmware_defaults(f)
+
+        if self.get_mcu_config('ARCH', False) == 'riscv':
+            # The STM32-name compatibility layer (types, CMSIS bit names,
+            # DMA/TIM API names) lives in a checked-in header rather than
+            # being emitted inline here: hwdef.h is only generated at
+            # configure time, so inline macros silently went stale whenever
+            # this script was edited and ./waf configure was not re-run.
+            # Include it after the generated DMA stream definitions so the
+            # CH32_* aliases guarded by the STM32_* names see them.
+            f.write('''
+#include "ch32_stm32_compat.h"
+''')
 
     def build_peripheral_list(self):
         '''build a list of peripherals for DMA resolver to work on'''

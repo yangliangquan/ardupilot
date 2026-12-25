@@ -662,9 +662,16 @@ void UARTDriver::rx_irq_cb(void* self)
     dmaStreamDisable(uart_drv->rxdma);
     uart_drv->rxdma->channel->CCR &= ~STM32_DMA_CR_EN;
 #elif defined(CH32H417)
-    //disable dma, triggering DMA transfer complete interrupt
-    //ch32DmaStreamDisable() clears CFGR.EN/TCIE/HTIE/TEIE and the INTFR flags
-    dmaStreamDisable(uart_drv->rxdma);
+    // Mirror the STM32F1/F4 branch: only the idle interrupt changes the
+    // DMA state.  Reading DATAR clears IDLE on this USART, then clearing
+    // EN leaves TCIE/interrupt flags untouched so the completion callback
+    // can still run (ch32DmaStreamDisable() would wipe them).
+    volatile uint16_t sr = ((SerialDriver*)(uart_drv->sdef.serial))->usart->STATR;
+    if ((sr & USART_STATR_IDLE) != 0U) {
+        volatile uint16_t dr = ((SerialDriver*)(uart_drv->sdef.serial))->usart->DATAR;
+        (void)dr;
+        uart_drv->rxdma->channel->CFGR &= ~CH32_DMA_CFGR_EN;
+    }
 #else
     volatile uint16_t sr = ((SerialDriver*)(uart_drv->sdef.serial))->usart->SR;
     if(sr & USART_SR_IDLE) {

@@ -116,28 +116,13 @@
  */
 /*
  * Stream-id preserving allocation.  dma_resolver.py emits a specific
- * STM32_DMA_STREAM_ID for each peripheral, but the old bridge macro
- * discarded that id and always asked for CH32_DMA_STREAM_ID_ANY.  With
- * 16 DMAMUX-fed streams shared between every UART/SPI/I2C/ADC/SDIO,
- * this caused First-Fit races where a late allocator (e.g. SPI1 for
- * IMU probes) could find no stream left after an earlier UART took
- * its pick.  Try the resolver-assigned id first; fall back to ANY
- * only when that specific stream is already held.
- *
- * Statement-expression form: the WCH DMA types aren't visible when
- * this header is pulled in (hwdef.h → chconf.h is very early), so a
- * static inline can't reference them.  The macro expands at the call
- * site, after hal.h has included hal_dma_lld.h and the types exist.
+ * STM32_DMA_STREAM_ID for each peripheral, which is passed straight to
+ * the WCH allocator.  There is deliberately no CH32_DMA_STREAM_ID_ANY
+ * fallback when a specific stream is unavailable: falling back to ANY
+ * would hand out an unpredictable channel and hide the allocation
+ * failure from the caller.
  */
-#define dmaStreamAllocI(_id, _prio, _func, _arg)                           \
-    ({                                                                      \
-        const ch32_dma_stream_t *__s = NULL;                                \
-        if ((_id) < CH32_DMA_STREAMS) {                                     \
-            __s = ch32DmaStreamAllocI((_id), (_prio), (_func), (_arg));    \
-        }                                                                   \
-        __s ? __s : ch32DmaStreamAllocI(CH32_DMA_STREAM_ID_ANY,            \
-                                        (_prio), (_func), (_arg));          \
-    })
+#define dmaStreamAllocI ch32DmaStreamAllocI
 #define dmaStreamFreeI ch32DmaStreamFreeI
 #define dmaStreamSetPeripheral ch32DmaStreamSetPeripheral
 #define dmaStreamSetMemory0 ch32DmaStreamSetMemory0
@@ -499,14 +484,125 @@
 #define PWM_COMPLEMENTARY_OUTPUT_ACTIVE_HIGH 0x10
 #define PWM_COMPLEMENTARY_OUTPUT_ACTIVE_LOW 0x20
 
+/*
+ * CH32-native DMA stream assignments.
+ *
+ * hwdef.py's dma_resolver.py emits STM32_*_DMA_STREAM macros for the board's
+ * DMAMUX stream assignment.  Map them onto CH32_* names once here so every
+ * WCH LLD chooses its fixed channel through a CH32-prefixed macro, matching
+ * the SPI LLD convention.  Each macro is guarded by its STM32 counterpart so
+ * that a peripheral with no fixed assignment stays undefined: the LLD then
+ * uses CH32_DMA_STREAM_ID_ANY.  When a CH32_*_DMA_STREAM macro is defined the
+ * LLD requests exactly that channel and fails if it cannot be allocated.
+ */
+#if defined(STM32_SPI_SPI1_RX_DMA_STREAM)
 #define CH32_SPI1_RX_DMA_STREAM  STM32_SPI_SPI1_RX_DMA_STREAM
+#endif
+#if defined(STM32_SPI_SPI2_RX_DMA_STREAM)
 #define CH32_SPI2_RX_DMA_STREAM  STM32_SPI_SPI2_RX_DMA_STREAM
+#endif
+#if defined(STM32_SPI_SPI3_RX_DMA_STREAM)
 #define CH32_SPI3_RX_DMA_STREAM  STM32_SPI_SPI3_RX_DMA_STREAM
+#endif
+#if defined(STM32_SPI_SPI4_RX_DMA_STREAM)
 #define CH32_SPI4_RX_DMA_STREAM  STM32_SPI_SPI4_RX_DMA_STREAM
-
+#endif
+#if defined(STM32_SPI_SPI1_TX_DMA_STREAM)
 #define CH32_SPI1_TX_DMA_STREAM  STM32_SPI_SPI1_TX_DMA_STREAM
+#endif
+#if defined(STM32_SPI_SPI2_TX_DMA_STREAM)
 #define CH32_SPI2_TX_DMA_STREAM  STM32_SPI_SPI2_TX_DMA_STREAM
+#endif
+#if defined(STM32_SPI_SPI3_TX_DMA_STREAM)
 #define CH32_SPI3_TX_DMA_STREAM  STM32_SPI_SPI3_TX_DMA_STREAM
+#endif
+#if defined(STM32_SPI_SPI4_TX_DMA_STREAM)
 #define CH32_SPI4_TX_DMA_STREAM  STM32_SPI_SPI4_TX_DMA_STREAM
+#endif
+
+#if defined(STM32_ADC_ADC1_DMA_STREAM)
+#define CH32_ADC1_DMA_STREAM     STM32_ADC_ADC1_DMA_STREAM
+#endif
+#if defined(STM32_ADC_ADC2_DMA_STREAM)
+#define CH32_ADC2_DMA_STREAM     STM32_ADC_ADC2_DMA_STREAM
+#endif
+
+#if defined(STM32_SDC_SDIO_DMA_STREAM)
+#define CH32_SDC_SDIO_DMA_STREAM STM32_SDC_SDIO_DMA_STREAM
+#endif
+
+#if defined(STM32_I2C_I2C1_RX_DMA_STREAM)
+#define CH32_I2C1_RX_DMA_STREAM  STM32_I2C_I2C1_RX_DMA_STREAM
+#endif
+#if defined(STM32_I2C_I2C1_TX_DMA_STREAM)
+#define CH32_I2C1_TX_DMA_STREAM  STM32_I2C_I2C1_TX_DMA_STREAM
+#endif
+#if defined(STM32_I2C_I2C2_RX_DMA_STREAM)
+#define CH32_I2C2_RX_DMA_STREAM  STM32_I2C_I2C2_RX_DMA_STREAM
+#endif
+#if defined(STM32_I2C_I2C2_TX_DMA_STREAM)
+#define CH32_I2C2_TX_DMA_STREAM  STM32_I2C_I2C2_TX_DMA_STREAM
+#endif
+#if defined(STM32_I2C_I2C3_RX_DMA_STREAM)
+#define CH32_I2C3_RX_DMA_STREAM  STM32_I2C_I2C3_RX_DMA_STREAM
+#endif
+#if defined(STM32_I2C_I2C3_TX_DMA_STREAM)
+#define CH32_I2C3_TX_DMA_STREAM  STM32_I2C_I2C3_TX_DMA_STREAM
+#endif
+#if defined(STM32_I2C_I2C4_RX_DMA_STREAM)
+#define CH32_I2C4_RX_DMA_STREAM  STM32_I2C_I2C4_RX_DMA_STREAM
+#endif
+#if defined(STM32_I2C_I2C4_TX_DMA_STREAM)
+#define CH32_I2C4_TX_DMA_STREAM  STM32_I2C_I2C4_TX_DMA_STREAM
+#endif
+
+#if defined(STM32_UART_USART1_RX_DMA_STREAM)
+#define CH32_USART1_RX_DMA_STREAM STM32_UART_USART1_RX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART1_TX_DMA_STREAM)
+#define CH32_USART1_TX_DMA_STREAM STM32_UART_USART1_TX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART2_RX_DMA_STREAM)
+#define CH32_USART2_RX_DMA_STREAM STM32_UART_USART2_RX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART2_TX_DMA_STREAM)
+#define CH32_USART2_TX_DMA_STREAM STM32_UART_USART2_TX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART3_RX_DMA_STREAM)
+#define CH32_USART3_RX_DMA_STREAM STM32_UART_USART3_RX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART3_TX_DMA_STREAM)
+#define CH32_USART3_TX_DMA_STREAM STM32_UART_USART3_TX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART4_RX_DMA_STREAM)
+#define CH32_USART4_RX_DMA_STREAM STM32_UART_USART4_RX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART4_TX_DMA_STREAM)
+#define CH32_USART4_TX_DMA_STREAM STM32_UART_USART4_TX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART5_RX_DMA_STREAM)
+#define CH32_USART5_RX_DMA_STREAM STM32_UART_USART5_RX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART5_TX_DMA_STREAM)
+#define CH32_USART5_TX_DMA_STREAM STM32_UART_USART5_TX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART6_RX_DMA_STREAM)
+#define CH32_USART6_RX_DMA_STREAM STM32_UART_USART6_RX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART6_TX_DMA_STREAM)
+#define CH32_USART6_TX_DMA_STREAM STM32_UART_USART6_TX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART7_RX_DMA_STREAM)
+#define CH32_USART7_RX_DMA_STREAM STM32_UART_USART7_RX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART7_TX_DMA_STREAM)
+#define CH32_USART7_TX_DMA_STREAM STM32_UART_USART7_TX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART8_RX_DMA_STREAM)
+#define CH32_USART8_RX_DMA_STREAM STM32_UART_USART8_RX_DMA_STREAM
+#endif
+#if defined(STM32_UART_USART8_TX_DMA_STREAM)
+#define CH32_USART8_TX_DMA_STREAM STM32_UART_USART8_TX_DMA_STREAM
+#endif
 
 #endif /* CH32_STM32_COMPAT_H */
