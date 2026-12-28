@@ -228,12 +228,6 @@ void RCOutput::bdshot_ic_dma_allocate(Shared_DMA *ctx)
             if (group.bdshot.ic_dma_handle[icuch] == ctx && group.bdshot.ic_dma[icuch] == nullptr) {
                 chSysLock();
                 group.bdshot.ic_dma[icuch] = dmaStreamAllocI(group.dma_ch[icuch].stream_id, 10, bdshot_dma_ic_irq_callback, &group);
-#if defined(CH32H417) && STM32_DMA_SUPPORTS_DMAMUX
-                if (group.bdshot.ic_dma[icuch] == nullptr) {
-                    // with DMAMUX any free stream can carry the request
-                    group.bdshot.ic_dma[icuch] = dmaStreamAllocI(CH32_DMA_STREAM_ID_ANY, 10, bdshot_dma_ic_irq_callback, &group);
-                }
-#endif
 #if STM32_DMA_SUPPORTS_DMAMUX
                 if (group.bdshot.ic_dma[icuch]) {
                     dmaSetRequestSource(group.bdshot.ic_dma[icuch], group.dma_ch[icuch].channel);

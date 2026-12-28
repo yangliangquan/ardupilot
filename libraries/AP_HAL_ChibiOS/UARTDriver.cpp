@@ -441,32 +441,24 @@ void UARTDriver::_begin(uint32_t b, uint16_t rxS, uint16_t txS)
                                             12,  //IRQ Priority
                                             (stm32_dmaisr_t)rxbuff_full_irq,
                                             (void *)this);
-#if defined(CH32H417) && STM32_DMA_SUPPORTS_DMAMUX
-                    if (rxdma == nullptr) {
-                        // DMAMUX makes streams fungible; the peripheral
-                        // request is routed by dmaSetRequestSource() below.
-                        rxdma = dmaStreamAllocI(CH32_DMA_STREAM_ID_ANY,
-                                                12,  //IRQ Priority
-                                                (stm32_dmaisr_t)rxbuff_full_irq,
-                                                (void *)this);
-                    }
-#endif
                     osalDbgAssert(rxdma, "stream alloc failed");
                     if (rxdma == nullptr) {
                         // fall back to the non-DMA RX path
                         rx_dma_enabled = false;
                     }
                     chSysUnlock();
+                    if (rxdma != nullptr) {
 #if defined(STM32F7) || defined(STM32H7) || defined(STM32F3) || defined(STM32G4) || defined(STM32L4) || defined(STM32L4PLUS)
-                    dmaStreamSetPeripheral(rxdma, &((SerialDriver*)sdef.serial)->usart->RDR);
+                        dmaStreamSetPeripheral(rxdma, &((SerialDriver*)sdef.serial)->usart->RDR);
 #elif defined(CH32H417)
-                    dmaStreamSetPeripheral(rxdma, &((SerialDriver*)sdef.serial)->usart->DATAR);
+                        dmaStreamSetPeripheral(rxdma, &((SerialDriver*)sdef.serial)->usart->DATAR);
 #else
-                    dmaStreamSetPeripheral(rxdma, &((SerialDriver*)sdef.serial)->usart->DR);
+                        dmaStreamSetPeripheral(rxdma, &((SerialDriver*)sdef.serial)->usart->DR);
 #endif // STM32F7
 #if STM32_DMA_SUPPORTS_DMAMUX
-                    dmaSetRequestSource(rxdma, sdef.dma_rx_channel_id);
+                        dmaSetRequestSource(rxdma, sdef.dma_rx_channel_id);
 #endif
+                    }
                 }
                 _device_initialised = true;
             }
@@ -585,17 +577,6 @@ void UARTDriver::dma_tx_allocate(Shared_DMA *ctx)
                             12,  //IRQ Priority
                             (stm32_dmaisr_t)tx_complete,
                             (void *)this);
-#if defined(CH32H417) && STM32_DMA_SUPPORTS_DMAMUX
-    if (txdma == nullptr) {
-        // The requested stream is held by a non-Shared_DMA owner (e.g. an
-        // I2C driver that allocates once at init).  With DMAMUX any free
-        // stream works: dmaSetRequestSource() below routes the request.
-        txdma = dmaStreamAllocI(CH32_DMA_STREAM_ID_ANY,
-                                12,  //IRQ Priority
-                                (stm32_dmaisr_t)tx_complete,
-                                (void *)this);
-    }
-#endif
     osalDbgAssert(txdma, "stream alloc failed");
     if (txdma == nullptr) {
         // Fall back to the non-DMA interrupt TX path rather than ever
@@ -662,15 +643,15 @@ void UARTDriver::rx_irq_cb(void* self)
     dmaStreamDisable(uart_drv->rxdma);
     uart_drv->rxdma->channel->CCR &= ~STM32_DMA_CR_EN;
 #elif defined(CH32H417)
-    // Mirror the STM32F1/F4 branch: only the idle interrupt changes the
-    // DMA state.  Reading DATAR clears IDLE on this USART, then clearing
-    // EN leaves TCIE/interrupt flags untouched so the completion callback
-    // can still run (ch32DmaStreamDisable() would wipe them).
+    // Reading STATR then DATAR clears IDLE on this USART.  Clearing only
+    // EN does not raise the DMA completion interrupt on CH32, so handle
+    // the completed transfer here instead of waiting for the 1kHz
+    // UART_RX thread (during which the UART would overrun at 1.5Mbps).
     volatile uint16_t sr = ((SerialDriver*)(uart_drv->sdef.serial))->usart->STATR;
     if ((sr & USART_STATR_IDLE) != 0U) {
         volatile uint16_t dr = ((SerialDriver*)(uart_drv->sdef.serial))->usart->DATAR;
         (void)dr;
-        uart_drv->rxdma->channel->CFGR &= ~CH32_DMA_CFGR_EN;
+        rxbuff_full_irq(uart_drv, 0);
     }
 #else
     volatile uint16_t sr = ((SerialDriver*)(uart_drv->sdef.serial))->usart->SR;

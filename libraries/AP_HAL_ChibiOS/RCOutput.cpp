@@ -1000,12 +1000,6 @@ bool RCOutput::setup_group_DMA(pwm_group &group, uint32_t bitrate, uint32_t bit_
         // we don't do dma sharing in non advanced mode
         chSysLock();
         group.dma = dmaStreamAllocI(group.dma_up_stream_id, 10, dma_up_irq_callback, &group);
-#if defined(CH32H417) && STM32_DMA_SUPPORTS_DMAMUX
-        if (group.dma == nullptr) {
-            // with DMAMUX any free stream can carry the request
-            group.dma = dmaStreamAllocI(CH32_DMA_STREAM_ID_ANY, 10, dma_up_irq_callback, &group);
-        }
-#endif
         chSysUnlock();
         if (group.dma == nullptr) {
             print_group_setup_error(group, "failed to allocate DMA");
@@ -1658,13 +1652,6 @@ void RCOutput::dma_allocate(Shared_DMA *ctx)
         if (group.dma_handle == ctx && group.dma == nullptr) {
             chSysLock();
             group.dma = dmaStreamAllocI(group.dma_up_stream_id, 10, dma_up_irq_callback, &group);
-#if defined(CH32H417) && STM32_DMA_SUPPORTS_DMAMUX
-            if (group.dma == nullptr) {
-                // the requested stream may be permanently held by another
-                // driver (I2C etc); with DMAMUX any free stream works
-                group.dma = dmaStreamAllocI(CH32_DMA_STREAM_ID_ANY, 10, dma_up_irq_callback, &group);
-            }
-#endif
 #if defined(STM32F1)
             if (group.pwm_started && group.dma_handle->is_shared()) {
                 /* Timer configured and started.*/
