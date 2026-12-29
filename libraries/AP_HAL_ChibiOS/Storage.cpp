@@ -47,6 +47,12 @@ extern const AP_HAL::HAL& hal;
 
 #define STORAGE_FLASH_RETRIES 5
 
+#if defined(CH32H417) && defined(CH32_STORAGE_START_KB)
+#ifndef CH32_STORAGE_RETRY_MIN_MS
+#define CH32_STORAGE_RETRY_MIN_MS 1000
+#endif
+#endif
+
 // by default don't allow fallback to sdcard for storage
 #ifndef HAL_RAMTRON_ALLOW_FALLBACK
 #define HAL_RAMTRON_ALLOW_FALLBACK 0
@@ -73,6 +79,16 @@ void Storage::_storage_open(void)
 #endif
 
 #endif // HAL_WITH_RAMTRON
+
+#if defined(CH32_STORAGE_START_KB)
+    // CH32 internal CodeFlash two-slot snapshot storage
+    if (!ch32_storage_load(_buffer, sizeof(_buffer))) {
+        AP_HAL::panic("Unable to init flash storage");
+    }
+    _save_backup();
+    _initialisedType = StorageBackend::Flash;
+    return;
+#endif
 
 // allow for devices with no FRAM chip to fall through to other storage
 #ifdef STORAGE_FLASH_PAGE
@@ -253,6 +269,52 @@ void Storage::_timer_tick(void)
         _last_empty_ms = AP_HAL::millis();
         return;
     }
+
+#if defined(CH32H417) && defined(CH32_STORAGE_START_KB)
+    if (_initialisedType == StorageBackend::Flash) {
+        // flash erase stalls the core; never erase while armed
+        if (hal.util->get_soft_armed()) {
+            return;
+        }
+        const uint32_t now = AP_HAL::millis();
+        if (_ch32_fail_count != 0 &&
+            (int32_t)(now - _ch32_retry_after_ms) < 0) {
+            return;
+        }
+        static uint8_t snapshot[CH_STORAGE_SIZE];
+        Bitmask<CH_STORAGE_NUM_LINES> was_dirty;
+        {
+            WITH_SEMAPHORE(sem);
+            memcpy(snapshot, _buffer, sizeof(snapshot));
+            was_dirty = _dirty_mask;
+        }
+        // commit a full snapshot to the inactive flash slot; erasing a
+        // sector stalls the core so allow for a long delay
+        EXPECT_DELAY_MS(1000);
+        if (ch32_storage_save(snapshot, sizeof(snapshot))) {
+            _ch32_fail_count = 0;
+            _ch32_retry_after_ms = 0;
+            WITH_SEMAPHORE(sem);
+            for (uint16_t i = 0; i < CH_STORAGE_NUM_LINES; i++) {
+                if (was_dirty.get(i) &&
+                    memcmp(&snapshot[i*CH_STORAGE_LINE_SIZE],
+                           &_buffer[i*CH_STORAGE_LINE_SIZE],
+                           CH_STORAGE_LINE_SIZE) == 0) {
+                    _dirty_mask.clear(i);
+                }
+            }
+            _last_empty_ms = AP_HAL::millis();
+        } else {
+            if (_ch32_fail_count < 5) {
+                _ch32_fail_count++;
+            }
+            const uint32_t delay_ms = CH32_STORAGE_RETRY_MIN_MS << (_ch32_fail_count - 1);
+            _ch32_retry_after_ms = now + delay_ms;
+            ::printf("Storage: CH32 flash save failed, retry in %u ms\n", unsigned(delay_ms));
+        }
+        return;
+    }
+#endif
 
     // write out the first dirty line. We don't write more
     // than one to keep the latency of this call to a minimum
@@ -480,7 +542,9 @@ bool Storage::erase(void)
         return AP_HAL::Storage::erase();
     }
 #endif
-#ifdef STORAGE_FLASH_PAGE
+#if defined(CH32_STORAGE_START_KB)
+    return ch32_storage_erase();
+#elif defined(STORAGE_FLASH_PAGE)
     return _flash.erase();
 #else
     return false;

@@ -91,6 +91,11 @@ private:
     uint32_t _last_re_init_ms;
     uint32_t _last_empty_ms;
 
+#if defined(CH32H417) && defined(CH32_STORAGE_START_KB)
+    uint32_t _ch32_retry_after_ms;
+    uint8_t _ch32_fail_count;
+#endif
+
 #ifdef STORAGE_FLASH_PAGE
     AP_FlashStorage _flash{_buffer,
 #if AP_FLASH_STORAGE_DOUBLE_PAGE

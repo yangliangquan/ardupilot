@@ -36,6 +36,11 @@ void stm32_flash_corrupt(uint32_t addr, bool double_bit);
 #ifndef HAL_BOOTLOADER_BUILD
 bool stm32_flash_recent_erase(void);
 #endif
+#if defined(CH32_STORAGE_START_KB)
+bool ch32_storage_load(uint8_t *buf, uint16_t size);
+bool ch32_storage_save(const uint8_t *buf, uint16_t size);
+bool ch32_storage_erase(void);
+#endif
 #ifdef __cplusplus
 }
 #endif
