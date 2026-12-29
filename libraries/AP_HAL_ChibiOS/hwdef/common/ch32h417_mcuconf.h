@@ -126,19 +126,33 @@
 #define CH32H417_DAC_USE_DAC1                  FALSE
 #define CH32H417_CRY_USE_ECDC                  FALSE
 
+/* Clock tree macros are overridable from hwdef.dat (hwdef.h is included
+   before this file): CH32H415xx IO firmware always starts the 480MHz/120MHz
+   tree in board_ch32.c::__early_init(), while the CH32H417 FMU runs the
+   350MHz/175MHz default tree. */
+#ifndef CH32H417_CLOCK_480M
 #define CH32H417_CLOCK_480M                    FALSE
+#endif
 
 #if defined(CH32H417_CLOCK_480M) && (CH32H417_CLOCK_480M == TRUE)
-#define CH32H417_SYSPLL_SOURCE  CH32H417_SYSPLL_USBHS
-#define CH32H417_HPRE_DIV       1U
-#define CH32H417_FPRE_DIV       4U
-#define CH32H417_VDDK_BOOST     TRUE
-#else
-#ifndef CH32H417_PLL_MUL
-#define CH32H417_PLL_MUL                     12U
+#ifndef CH32H417_SYSCLK
+#define CH32H417_SYSCLK                       480000000U
+#endif
+#ifndef CH32H417_HPRE_DIV
+#define CH32H417_HPRE_DIV                     1U
 #endif
 #ifndef CH32H417_FPRE_DIV
-#define CH32H417_FPRE_DIV                    2U
+#define CH32H417_FPRE_DIV                     4U
+#endif
+#else
+#ifndef CH32H417_SYSCLK
+#define CH32H417_SYSCLK                       350000000U
+#endif
+#ifndef CH32H417_HPRE_DIV
+#define CH32H417_HPRE_DIV                     1U
+#endif
+#ifndef CH32H417_FPRE_DIV
+#define CH32H417_FPRE_DIV                     2U
 #endif
 #endif
 

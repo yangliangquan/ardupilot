@@ -4,7 +4,8 @@
 # Internal CodeFlash layout (2048K total):
 #   0K..8K      : V3F stub (reserved, not built in this source tree)
 #   8K..64K     : V5F AP_Bootloader (56K)
-#   64K..1984K  : application image (1920K, XIP)
+#   64K..1952K  : application image (1888K, XIP)
+#   1952K..1984K: parameter storage (2 x 16K slots)
 #   1984K..2048K: chip bootloader (reserved)
 
 # MCU class and specific type
@@ -24,21 +25,22 @@ APJ_BOARD_ID TARGET_HW_CCH_V6C
 define AP_BOOTLOADER_FLASHING_ENABLED 0
 
 # internal CodeFlash, 2048KB total.  Front 64K (V3 stub + bootloader) and
-# last 64K (chip bootloader) are reserved; the app runs from 64K to 1984K.
+# last 96K (32K parameter storage + 64K chip bootloader) are reserved;
+# the app runs from 64K to 1952K.
 FLASH_SIZE_KB 2048
 FLASH_RESERVE_START_KB 64
-FLASH_RESERVE_END_KB 64
+FLASH_RESERVE_END_KB 96
 
-MCU_CLOCKRATE_MHZ 300
+MCU_CLOCKRATE_MHZ 350
 
 # Real flash support: the app image lives in (and is updated in) the
 # internal CodeFlash, so hwdef/common/flash_ch32.c wraps the ChibiOS EFL
 # lld (modules/ChibiOS/os/hal/ports/WCH/CH32H417).  The lld is pointed at
 # the whole 2MB CodeFlash instead of its default 128K storage partition;
 # page granularity (4K/8K) follows FLASH_CFGR0.DBMODE and is detected at
-# runtime.  The last 64K is excluded from erase/program by
-# FLASH_RESERVE_END_KB.  Parameters stay in the SPI FRAM; no flash storage
-# page is reserved.  HAL_NO_FLASH_SUPPORT is deliberately NOT defined.
+# runtime.  The last 96K is excluded from the app link by
+# FLASH_RESERVE_END_KB; flight firmware may only erase/program the 32K
+# parameter storage window starting at CH32_STORAGE_START_KB.
 define HAL_USE_EFL TRUE
 define CH32H417_EFL_USE_EFL1 TRUE
 define CH32H417_EFL_BASE_ADDR 0x08000000
@@ -113,6 +115,9 @@ PC11 USART6_RX USART6 SPEED_HIGH
 
 IOMCU_UART USART6
 
+# FMU<->IO link baudrate; must match CCHv6c_IO/hwdef.dat
+define AP_IOMCU_UART_BAUDRATE 2000000
+
 # USART6 is not enabled by the shared CH32 mcuconf defaults (the IO link
 # was added to this board only)
 define CH32H417_SERIAL_USE_USART6 TRUE
@@ -178,11 +183,10 @@ PF11 BMI055_DRDY_A INPUT
 PF14 BMI055_DRDY_G INPUT
 PD12 ICM42688_DRDY INPUT
 
-# SPI4 - FRAM
+# SPI4 (spare; FRAM removed on revised board)
 PE12 SPI4_SCK SPI4 SPEED_LOW
 PE5 SPI4_MISO SPI4 SPEED_LOW
 PE6 SPI4_MOSI SPI4 SPEED_LOW
-PD4 FRAM_CS CS
 
 # I2C1 GPS1, shared with mag
 PB6 I2C1_SCL I2C1
@@ -257,12 +261,12 @@ PE10 HW_VER_REV_DRIVE OUTPUT LOW
 # SPI devices
 SPIDEV bmi055_g SPI1 DEVID1  BMI055_G_CS  MODE3 10*MHZ 10*MHZ
 SPIDEV bmi055_a SPI1 DEVID2  BMI055_A_CS  MODE3 10*MHZ 10*MHZ
-SPIDEV icm42688 SPI1 DEVID3  ICM42688_CS  MODE3  2*MHZ  24*MHZ
-SPIDEV ramtron  SPI4 DEVID1  FRAM_CS      MODE3  8*MHZ  8*MHZ
+SPIDEV icm42688 SPI1 DEVID3  ICM42688_CS  MODE3  2*MHZ  8*MHZ
 
 # IMUs
 IMU Invensensev3 SPI:icm42688 ROTATION_PITCH_180_YAW_90
 IMU BMI055 SPI:bmi055_a SPI:bmi055_g ROTATION_PITCH_180
+define HAL_DEFAULT_INS_FAST_SAMPLE 0x3
 
 # compass
 define AP_COMPASS_PROBING_ENABLED 1
@@ -272,9 +276,9 @@ COMPASS IST8310 I2C:2:0x0C false ROTATION_NONE
 BARO MS5611 I2C:2:0x76
 BARO MS5611 I2C:2:0x77
 
-# enable RAMTRON parameter storage
-define HAL_STORAGE_SIZE 32768
-define HAL_WITH_RAMTRON 1
+# internal CodeFlash parameter storage: two 16K slots at 1952K..1984K
+define HAL_STORAGE_SIZE 15360
+define CH32_STORAGE_START_KB 1952
 
 DMA_PRIORITY ADC* SPI* USART* SDIO* I2C*
 
@@ -282,8 +286,8 @@ DMA_PRIORITY ADC* SPI* USART* SDIO* I2C*
 define HAL_OS_FATFS_IO 1
 
 
-MAIN_STACK 0x4000
-PROCESS_STACK 0x6000
+MAIN_STACK 0x6000
+PROCESS_STACK 0x8000
 
 define AP_WATCHDOG_SAVE_FAULT_ENABLED 0
 

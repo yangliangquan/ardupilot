@@ -36,10 +36,10 @@
  * The flight image executes in place from the QSPI2 XIP window, but the
  * tree set up by the V3F stub / bootloader (400M SYSCLK / 100M HCLK) is
  * not the target configuration: __early_init() rebuilds it unconditionally
- * to SYSCLK 300MHz / HCLK 150MHz through ch32_clock_init_300m(), which
+ * to SYSCLK 350MHz / HCLK 175MHz through ch32_clock_init_350m(), which
  * follows the vendor sequence (back to HSI first, then reprogram the PLL
  * and prescalers, flash latency before the PLL switch-back).  Note that
- * if the QSPI2/XIP clock is derived from HCLK, raising HCLK 100M -> 150M
+ * if the QSPI2/XIP clock is derived from HCLK, raising HCLK 100M -> 175M
  * also raises the XIP read frequency; the flash timing must tolerate it.
  */
 
@@ -223,7 +223,7 @@ static void ch32_gpio_init(void)
 }
 
 /*
- * Clock tree selection.  The default 300MHz/150MHz tree is the one
+ * Clock tree selection.  The default 350MHz/175MHz tree is the one
  * described by ch32h417_mcuconf.h; set CH32H417_CLOCK_480M to 1 (for
  * example from hwdef.dat) to build the redundant 480MHz/120MHz tree
  * instead.  The frequency macros in ch32h417_mcuconf.h must match the
@@ -342,11 +342,11 @@ static void ch32_clock_init_480m(void)
 
 #if !CH32H417_CLOCK_480M
 /*
- * Configure the clock tree for SYSCLK=300MHz, HCLK=150MHz.
+ * Configure the clock tree for SYSCLK=350MHz, HCLK=175MHz.
  *
- * Clock path: HSE(25MHz) -> PLL_SRC_DIV=1 -> PLL_MUL=12 -> SYSCLK=300MHz
- *             HPRE_DIV1 -> V5F core = 300MHz
- *             FPRE_DIV2 -> HCLK = 150MHz
+ * Clock path: HSE(25MHz) -> PLL_SRC_DIV=1 -> PLL_MUL=14 -> SYSCLK=350MHz
+ *             HPRE_DIV1 -> V5F core = 350MHz
+ *             FPRE_DIV2 -> HCLK = 175MHz
  *
  * This runs before .data/.bss are initialized (see crt0.S:223), so only
  * register and rodata operations are allowed.  Like the __early_init() it
@@ -354,7 +354,7 @@ static void ch32_clock_init_480m(void)
  * window: the vendor preamble switches SYSCLK back to HSI first, so the
  * fetch path only slows down, never glitches.
  */
-static void ch32_clock_init_300m(void)
+static void ch32_clock_init_350m(void)
 {
     /*
      * Reset the clock configuration to the default state (HSI as SYSCLK,
@@ -398,11 +398,11 @@ static void ch32_clock_init_300m(void)
 
     /* Configure the main PLL:
      *   PLL_SRC_DIV = 1 (encoded as 0 in the register)
-     *   PLL_MUL = 12 (encoded as 0x0B in PLLMUL[4:0])
+     *   PLL_MUL = 14 (encoded as 0x0E in PLLMUL[4:0])
      *   PLL source = HSE
      */
     RCC->PLLCFGR &= (uint32_t)~RCC_PLLMUL;
-    RCC->PLLCFGR |= (uint32_t)0x0BU;  /* x12 */
+    RCC->PLLCFGR |= (uint32_t)0x0EU;  /* x14 */
     RCC->PLLCFGR &= (uint32_t)~RCC_PLL_SRC_DIV;
     RCC->PLLCFGR |= (uint32_t)0x00U;  /* DIV1 (encoded as 0) */
     RCC->PLLCFGR &= (uint32_t)~RCC_PLLSRC;
@@ -425,16 +425,16 @@ static void ch32_clock_init_300m(void)
     }
 
     /* Configure prescalers:
-     *   HPRE_DIV1 -> V5F core = SYSCLK = 300MHz
-     *   FPRE_DIV2 -> HCLK = SYSCLK / 2 = 150MHz
+     *   HPRE_DIV1 -> V5F core = SYSCLK = 350MHz
+     *   FPRE_DIV2 -> HCLK = SYSCLK / 2 = 175MHz
      */
     RCC->CFGR0 &= (uint32_t)~RCC_HPRE;
     RCC->CFGR0 |= (uint32_t)RCC_HPRE_DIV1;
     RCC->CFGR0 &= (uint32_t)~RCC_FPRE;
     RCC->CFGR0 |= (uint32_t)RCC_FPRE_DIV2;
 
-    /* Configure flash latency for HCLK=150MHz.
-     * HCLK <= 150MHz requires FLASH_ACTLR_LATENCY_HCLK_DIV4.
+    /* Configure flash latency for HCLK=175MHz.
+     * HCLK <= 200MHz requires FLASH_ACTLR_LATENCY_HCLK_DIV4.
      */
     FLASH->ACTLR = (FLASH->ACTLR & ~((uint32_t)FLASH_ACTLR_SCK_CFG)) |
                    (uint32_t)FLASH_ACTLR_LATENCY_HCLK_DIV1;
@@ -468,17 +468,16 @@ static void ch32_clock_init_300m(void)
  * PLL is enabled (the same setting hal_lld.c applies for
  * CH32H417_VDDK_BOOST).  HCLK=120MHz requires the HCLK/2 flash clock.
  *
- * Like ch32_clock_init_300m() this runs from crt0 before .data/.bss are
+ * Like ch32_clock_init_350m() this runs from crt0 before .data/.bss are
  * initialized, and it executes from the XIP flash window: the vendor
  * preamble switches SYSCLK back to HSI first, so the fetch path only
  * slows down, never glitches.
  *
  * Selecting this tree requires ch32h417_mcuconf.h to match it:
- *   CH32H417_SYSPLL_SOURCE = CH32H417_SYSPLL_USBHS
+ *   CH32H417_SYSCLK        = 480000000U
  *   CH32H417_HPRE_DIV      = 1
  *   CH32H417_FPRE_DIV      = 4
- *   CH32H417_VDDK_BOOST    = TRUE
- * Otherwise the compile-time CH32H417_HCLK (150MHz) disagrees with the
+ * Otherwise the compile-time CH32H417_HCLK (175MHz) disagrees with the
  * hardware and hal_lld_init() asserts.
  */
 static void ch32_clock_init_480m(void)
@@ -573,7 +572,7 @@ static void ch32_clock_init_480m(void)
 
     /* Configure the flash clock for HCLK=120MHz: HCLK/2. */
     FLASH->ACTLR = (FLASH->ACTLR & ~((uint32_t)FLASH_ACTLR_SCK_CFG)) |
-                   (uint32_t)FLASH_ACTLR_LATENCY_HCLK_DIV1;
+                   (uint32_t)FLASH_ACTLR_LATENCY_HCLK_DIV2;
     CH32H417_DSB();
 
     /* Switch SYSCLK to the PLL output. */
@@ -616,7 +615,7 @@ void __early_init(void)
 #if CH32H417_CLOCK_480M || defined(CH32H415xx)
     ch32_clock_init_480m();
 #else
-    ch32_clock_init_300m();
+    ch32_clock_init_350m();
 #endif
 }
 

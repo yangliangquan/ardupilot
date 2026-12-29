@@ -10,7 +10,10 @@ MCU CH32H415xx CH32H415xx
 
 # crystal frequency (shared with the FMU)
 OSCILLATOR_HZ 25000000
-MCU_CLOCKRATE_MHZ 300
+# CH32H415xx __early_init() always builds the 480MHz/120MHz tree
+# (USBHS PLL, HPRE=1, FPRE=4); keep the compile-time mcuconf in sync.
+MCU_CLOCKRATE_MHZ 480
+define CH32H417_CLOCK_480M TRUE
 
 # board ID. See Tools/AP_Bootloader/board_types.txt.  The IO shares the
 # CCH-v6c id: the FMU uploader only reads it back for the debug log.
@@ -58,6 +61,7 @@ define CH32H417_UART_USE_USART7 TRUE
 define CH32H417_SERIAL_USE_USART7 FALSE
 
 define HAL_IO_FMU_COMMS UARTD7
+define AP_IOMCU_UART_BAUDRATE 2000000
 
 PB12 USART7_RX USART7 SPEED_HIGH
 PB13 USART7_TX USART7 SPEED_HIGH
