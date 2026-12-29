@@ -72,13 +72,17 @@ AP_IOMCU::AP_IOMCU(AP_HAL::UARTDriver &_uart) :
 
 AP_IOMCU *AP_IOMCU::singleton;
 
+#ifndef AP_IOMCU_UART_BAUDRATE
+#define AP_IOMCU_UART_BAUDRATE 1500000
+#endif
+
 /*
   initialise library, starting thread
  */
 void AP_IOMCU::init(void)
 {
-    // uart runs at 1.5MBit
-    uart.begin(1500*1000, 128, 128);
+    // uart runs at 1.5MBit by default; boards may override AP_IOMCU_UART_BAUDRATE
+    uart.begin(AP_IOMCU_UART_BAUDRATE, 128, 128);
 #ifdef AP_IOMCU_UART_OPTIONS
     uart.set_options(AP_IOMCU_UART_OPTIONS);
 #endif
@@ -122,7 +126,7 @@ void AP_IOMCU::thread_main(void)
     thread_ctx = chThdGetSelfX();
     chEvtSignal(thread_ctx, initial_event_mask);
 
-    uart.begin(1500*1000, 128, 128);
+    uart.begin(AP_IOMCU_UART_BAUDRATE, 128, 128);
     uart.set_unbuffered_writes(true);
 
 #if HAL_WITH_IO_MCU_BIDIR_DSHOT

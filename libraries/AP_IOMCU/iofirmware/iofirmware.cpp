@@ -344,6 +344,10 @@ void AP_IOMCU_FW::tx_dma_deallocate(Shared_DMA *ctx)
 }
 #endif // AP_HAL_SHARED_DMA_ENABLED
 
+#ifndef AP_IOMCU_UART_BAUDRATE
+#define AP_IOMCU_UART_BAUDRATE 1500000
+#endif
+
 /*
  * UART driver configuration structure.
  */
@@ -358,7 +362,7 @@ static UARTConfig uart_cfg = {
 #if defined(STM32H7)
 0,                 // timeout
 #endif
-    1500000,      //1.5MBit
+    AP_IOMCU_UART_BAUDRATE, // FMU link baudrate
     USART_CR1_IDLEIE
 #if defined(STM32H7)
      | USART_CR1_FIFOEN

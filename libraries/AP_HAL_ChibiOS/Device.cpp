@@ -90,11 +90,20 @@ void DeviceBus::bus_thread(void *arg)
         if (next_needed >= now && next_needed - now < delay) {
             delay = next_needed - now;
         }
+#if defined(CH32H417)
+        // don't delay for less than 10usec; note the 100usec floor used to
+        // stop one thread dominating the CPU also made 125usec (8kHz) device
+        // callbacks miss their deadline whenever the callback took >25usec
+        if (delay < 10) {
+            delay = 10;
+        }
+#else
         // don't delay for less than 100usec, so one thread doesn't
         // completely dominate the CPU
         if (delay < 100) {
             delay = 100;
         }
+#endif
         hal.scheduler->delay_microseconds(delay);
     }
     return;
