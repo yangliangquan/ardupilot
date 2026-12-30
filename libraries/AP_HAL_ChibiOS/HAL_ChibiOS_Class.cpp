@@ -259,6 +259,10 @@ static void main_loop()
 
     peripheral_power_enable();
 
+#if HAL_USE_FATFS && !defined(HAL_BOOTLOADER_BUILD)
+    sdcard_init();
+#endif
+
     hal.serial(0)->begin(SERIAL0_BAUD);
 
 #if (HAL_USE_SPI == TRUE) && defined(HAL_SPI_CHECK_CLOCK_FREQ)
